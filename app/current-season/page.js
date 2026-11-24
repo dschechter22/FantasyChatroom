@@ -76,24 +76,32 @@ export default function CurrentSeasonPage() {
 
   // ── this week (real NFL games) state ──
   const [nflGames, setNflGames] = useState([])
-  const [nflWeek, setNflWeek] = useState(null) // ESPN's actual "current" week -- also the fallback for "this week's fantasy matchups" below
-  const [scheduleWeek, setScheduleWeek] = useState(null) // week shown in the NFL games section; the user can page through it
+  const [scheduleWeek, setScheduleWeek] = useState(null) // week shown in the NFL games section; defaults to the current week, picked from a dropdown
   const [nflLoading, setNflLoading] = useState(true)
 
   useEffect(() => { setMounted(true) }, [])
 
+  // The current week is games played so far (most any team has played, from the
+  // standings) plus one -- no date math, and it moves the moment a week's
+  // results are loaded.
+  const currentWeek = teams.length
+    ? Math.min(18, Math.max(...teams.map(t => (t.wins || 0) + (t.losses || 0) + (t.ties || 0))) + 1)
+    : null
+
   useEffect(() => {
+    if (scheduleWeek == null && currentWeek != null) setScheduleWeek(currentWeek)
+  }, [currentWeek])
+
+  useEffect(() => {
+    if (scheduleWeek == null) return
+    let stale = false
     setNflLoading(true)
-    const url = scheduleWeek ? `/api/nfl-schedule?week=${scheduleWeek}` : '/api/nfl-schedule'
-    fetch(url)
+    fetch(`/api/nfl-schedule?week=${scheduleWeek}`)
       .then(res => res.json())
-      .then(data => {
-        setNflGames(data.games || [])
-        setNflWeek(prev => prev ?? data.week ?? null)
-        setScheduleWeek(prev => prev ?? data.week ?? prev)
-      })
-      .catch(() => {})
-      .finally(() => setNflLoading(false))
+      .then(data => { if (!stale) setNflGames(data.games || []) })
+      .catch(() => { if (!stale) setNflGames([]) })
+      .finally(() => { if (!stale) setNflLoading(false) })
+    return () => { stale = true }
   }, [scheduleWeek])
 
   useEffect(() => {
@@ -156,9 +164,9 @@ export default function CurrentSeasonPage() {
   // This week's fantasy matchups: real matchup rows once they exist, the
   // fixed schedule filling in for weeks that haven't synced yet -- same
   // fallback pattern the scoreboard page uses. "This week" follows whatever
-  // ESPN's real NFL week is, so it stays in sync without its own date math.
+  // current week is (games played + 1), so it stays in sync without its own date math.
   const thisWeekMatchups = (() => {
-    const wk = nflWeek || (weeks.length ? Math.max(...weeks) : 1)
+    const wk = currentWeek || (weeks.length ? Math.max(...weeks) : 1)
     const real = allMatchups.filter(m => m.week === wk)
     // Keyed by team, not home/away pair -- a reversed pair would otherwise
     // show the same game twice.
@@ -740,11 +748,22 @@ export default function CurrentSeasonPage() {
         )}
 
         {/* ── SECTION: NFL GAMES THIS WEEK ── */}
-        {(nflLoading || nflGames.length > 0) && (
+        {scheduleWeek != null && (
           <div style={{ marginBottom: '64px' }}>
-            <SectionLabel>{nflWeek ? `NFL Week ${nflWeek}` : 'NFL Games This Week'}</SectionLabel>
+            <SectionLabel>{`NFL Week ${scheduleWeek}`}</SectionLabel>
+            <select
+              value={scheduleWeek}
+              onChange={e => setScheduleWeek(Number(e.target.value))}
+              style={{ background: cardBg, border: `1px solid ${border}`, color: text, padding: '7px 12px', fontSize: '12px', fontFamily: "'Inter', sans-serif", outline: 'none', marginBottom: '12px' }}
+            >
+              {Array.from({ length: 18 }, (_, i) => i + 1).map(w => (
+                <option key={w} value={w}>{`Week ${w}${w === currentWeek ? ' (current)' : ''}`}</option>
+              ))}
+            </select>
             {nflLoading ? (
-              <p style={{ color: muted, fontSize: '13px' }}>Loading this week's NFL schedule…</p>
+              <p style={{ color: muted, fontSize: '13px' }}>Loading the NFL schedule…</p>
+            ) : nflGames.length === 0 ? (
+              <p style={{ color: muted, fontSize: '13px' }}>No games found for this week.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', background: border }}>
                 {nflGames.map(g => {
@@ -1281,7 +1300,8 @@ export default function CurrentSeasonPage() {
               ['❄️ Cold streak', sl.coldStreak ? sl.coldStreak.name : 'No active streak', sl.coldStreak ? `${sl.coldStreak.streak}L` : '—', sl.coldStreak ? 'straight losses' : '', C.blue],
             ] },
             { title: 'Luck & consistency', color: C.purple, tiles: [
-              sl.ljLeader && ['🧮 LJ leader', sl.ljLeader.name, `${(sl.ljLeader.allPlayWinPct * 100)?.toFixed(1)}%`, `all-play · ${sg(sl.ljLeader.luckRaw)} luck`, C.purple],
+              sl.luckiest && ['🍀 Luckiest', sl.luckiest.name, sg(sl.luckiest.luckRaw), `wins above all-play expectation · ${(sl.luckiest.allPlayWinPct * 100).toFixed(1)}% all-play`, C.purple],
+              sl.unluckiest && ['😩 Unluckiest', sl.unluckiest.name, sg(sl.unluckiest.luckRaw), `wins below all-play expectation · ${(sl.unluckiest.allPlayWinPct * 100).toFixed(1)}% all-play`, C.red],
               sl.mostLuckyWeek && ['🍀 Luckiest week', sl.mostLuckyWeek.name, sl.mostLuckyWeek.score?.toFixed(1), `Week ${sl.mostLuckyWeek.week} · won despite a poor all-play`, C.green],
               sl.mostUnluckyWeek && ['😤 Unluckiest week', sl.mostUnluckyWeek.name, sl.mostUnluckyWeek.score?.toFixed(1), `Week ${sl.mostUnluckyWeek.week} · lost despite a strong all-play`, C.red],
               sl.medianMan && ['🎯 Median man', sl.medianMan.name, sl.medianMan.avgScore?.toFixed(1), 'PPG, closest to the league median', C.teal],
