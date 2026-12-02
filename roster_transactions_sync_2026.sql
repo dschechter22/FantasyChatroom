@@ -1,14 +1,14 @@
 -- Fantasy Chatroom 2026-27 roster transactions + week-by-week rosters.
 --
--- Source of truth: ESPN's Recent Activity (Sep 7 - Nov 24) replayed on top of
+-- Source of truth: ESPN's Recent Activity (Sep 7 - Nov 30) replayed on top of
 -- the draft-day roster in roster_seed_2026.sql. The replay was checked against
--- every box-score roster on file: Weeks 2 through 11 match for all 10 teams, and
+-- every box-score roster on file: Weeks 2 through 12 match for all 10 teams, and
 -- Week 1 matches the Week 1 box scores (the draft seed is the pre-Sep-7 roster).
 -- A week's roster is the roster at the END of that scoring week. A scoring week
 -- runs Tue-Mon (waivers run Wed 2am; Tuesday's moves belong to the next week):
 -- week 1 = through Sep 14, week 2 = Sep 15-21, week 3 = Sep 22-28,
 -- week 4 = Sep 29-Oct 5, week 5 = Oct 6-12, week 6 = Oct 13-19,
--- week 7 = Oct 20-26, week 8 = Oct 27 - Nov 2, week 9 = Nov 3 - Nov 9, week 10 = Nov 10 - Nov 16, week 11 = Nov 17 - Nov 23, week 12 = Nov 24 onward.
+-- week 7 = Oct 20-26, week 8 = Oct 27 - Nov 2, week 9 = Nov 3 - Nov 9, week 10 = Nov 10 - Nov 16, week 11 = Nov 17 - Nov 23, week 12 = Nov 24 - Nov 30, week 13 = Dec 1 onward.
 --
 -- What this does
 --   1. roster_moves gets real transactions: adds AND drops, with date, source
@@ -19,10 +19,10 @@
 --   3. Merges duplicate 2026 roster_entries rows for the same player.
 --   4. Rebuilds roster_entries.stats.teamId per week (which team owned the
 --      player that week), points team_id at the player's most recent team, and
---      clears proj/actual/started for any week 1-11 the player was NOT on a roster
+--      clears proj/actual/started for any week 1-12 the player was NOT on a roster
 --      so a week's roster is exactly that week's box score, 1 to 1.
 --
--- Run BEFORE week11_results_seed_2026.sql / week11_player_stats_seed_2026.sql.
+-- Run BEFORE week12_results_seed_2026.sql / week12_player_stats_seed_2026.sql.
 -- Safe to re-run.
 
 -- 1. roster_moves: support drops and keep ESPN's own details
@@ -281,20 +281,22 @@ select v.name, v.position from (values
   ('CJ Daniels', 'WR'),
   ('Cam Ward', 'QB'),
   ('Elic Ayomanor', 'WR'),
-  ('Chig Okonkwo', 'TE'),
   ('Ryan Flournoy', 'WR'),
-  ('Courtland Sutton', 'WR'),
-  ('Mark Andrews', 'TE'),
   ('Pat Bryant', 'WR'),
-  ('Pat Freiermuth', 'TE'),
   ('Chimere Dike', 'WR'),
-  ('Michael Mayer', 'TE'),
   ('Samaje Perine', 'RB'),
-  ('Cameron Dicker', 'K'),
   ('Jaydon Blue', 'RB'),
   ('Hunter Henry', 'TE'),
   ('Tyler Goodson', 'RB'),
-  ('Elijah Mitchell', 'RB')
+  ('Elijah Mitchell', 'RB'),
+  ('Justice Hill', 'RB'),
+  ('Jason Sanders', 'K'),
+  ('Deshaun Watson', 'QB'),
+  ('Mike Gesicki', 'TE'),
+  ('Josh Cameron', 'WR'),
+  ('Tommy Tremble', 'TE'),
+  ('Andre Szmyt', 'K'),
+  ('Drew Stevens', 'K')
 ) as v(name, position)
 where not exists (
   select 1 from players p where regexp_replace(lower(p.name), '[^a-z0-9]', '', 'g') = regexp_replace(lower(v.name), '[^a-z0-9]', '', 'g')
@@ -2146,7 +2148,173 @@ insert into roster_membership_2026 (week, manager_name, player_name) values
   (11, 'JM/Cameron', 'Josh Jacobs'),
   (11, 'JM/Cameron', 'Brock Purdy'),
   (11, 'JM/Cameron', 'Makai Lemon'),
-  (11, 'JM/Cameron', 'Lamar Jackson');
+  (11, 'JM/Cameron', 'Lamar Jackson'),
+  (12, 'Dan', 'Caleb Williams'),
+  (12, 'Dan', 'Emmett Johnson'),
+  (12, 'Dan', 'Jonah Coleman'),
+  (12, 'Dan', 'Amon-Ra St. Brown'),
+  (12, 'Dan', 'Matthew Golden'),
+  (12, 'Dan', 'Colston Loveland'),
+  (12, 'Dan', 'Luther Burden III'),
+  (12, 'Dan', 'Malik Nabers'),
+  (12, 'Dan', 'Brandon Aubrey'),
+  (12, 'Dan', 'Germie Bernard'),
+  (12, 'Dan', 'Dalton Kincaid'),
+  (12, 'Dan', 'Harold Fannin Jr.'),
+  (12, 'Dan', 'Kirk Cousins'),
+  (12, 'Dan', 'Kaleb Johnson'),
+  (12, 'Dan', 'Justice Hill'),
+  (12, 'Dan', 'Konata Mumpfield'),
+  (12, 'Dan', 'Kenneth Walker III'),
+  (12, 'Freed', 'Patrick Mahomes'),
+  (12, 'Freed', 'Blake Corum'),
+  (12, 'Freed', 'Saquon Barkley'),
+  (12, 'Freed', 'Christian Watson'),
+  (12, 'Freed', 'KC Concepcion'),
+  (12, 'Freed', 'Tommy Tremble'),
+  (12, 'Freed', 'Derrick Henry'),
+  (12, 'Freed', 'Chimere Dike'),
+  (12, 'Freed', 'Cameron Dicker'),
+  (12, 'Freed', 'Brock Bowers'),
+  (12, 'Freed', 'Jaylen Waddle'),
+  (12, 'Freed', 'Rashee Rice'),
+  (12, 'Freed', 'Rachaad White'),
+  (12, 'Freed', 'Corey Kiner'),
+  (12, 'Freed', 'Samaje Perine'),
+  (12, 'Freed', 'Brian Thomas Jr.'),
+  (12, 'Freed', 'Bhayshul Tuten'),
+  (12, 'Braden', 'Joe Burrow'),
+  (12, 'Braden', 'Christian McCaffrey'),
+  (12, 'Braden', 'Kyren Williams'),
+  (12, 'Braden', 'Justin Jefferson'),
+  (12, 'Braden', 'Josh Downs'),
+  (12, 'Braden', 'George Kittle'),
+  (12, 'Braden', 'Zay Flowers'),
+  (12, 'Braden', 'Tetairoa McMillan'),
+  (12, 'Braden', 'Cam Little'),
+  (12, 'Braden', 'Tyler Warren'),
+  (12, 'Braden', 'Xavier Worthy'),
+  (12, 'Braden', 'Tyler Shough'),
+  (12, 'Braden', 'Alvin Kamara'),
+  (12, 'Braden', 'Jordan Love'),
+  (12, 'Braden', 'Chase McLaughlin'),
+  (12, 'Braden', 'Josh Cameron'),
+  (12, 'Reid', 'Jayden Daniels'),
+  (12, 'Reid', 'Travis Etienne Jr.'),
+  (12, 'Reid', 'Jaylen Warren'),
+  (12, 'Reid', 'Jaxon Smith-Njigba'),
+  (12, 'Reid', 'Tee Higgins'),
+  (12, 'Reid', 'Sam LaPorta'),
+  (12, 'Reid', 'Mike Evans'),
+  (12, 'Reid', 'Chris Rodriguez Jr.'),
+  (12, 'Reid', 'Harrison Butker'),
+  (12, 'Reid', 'Ladd McConkey'),
+  (12, 'Reid', 'Dallas Goedert'),
+  (12, 'Reid', 'Tre Tucker'),
+  (12, 'Reid', 'Bo Nix'),
+  (12, 'Reid', 'Dylan Sampson'),
+  (12, 'Reid', 'Will Shipley'),
+  (12, 'Reid', 'Jalen Coker'),
+  (12, 'Reid', 'Jonathon Brooks'),
+  (12, 'John', 'C.J. Stroud'),
+  (12, 'John', 'James Cook III'),
+  (12, 'John', 'Breece Hall'),
+  (12, 'John', 'CeeDee Lamb'),
+  (12, 'John', 'DJ Moore'),
+  (12, 'John', 'Trey McBride'),
+  (12, 'John', 'David Montgomery'),
+  (12, 'John', 'Deebo Samuel Sr.'),
+  (12, 'John', 'Jason Sanders'),
+  (12, 'John', 'DK Metcalf'),
+  (12, 'John', 'Kyle Monangai'),
+  (12, 'John', 'Woody Marks'),
+  (12, 'John', 'Braelon Allen'),
+  (12, 'John', 'Tyler Allgeier'),
+  (12, 'John', 'Kyle Pitts Sr.'),
+  (12, 'John', 'DeMario Douglas'),
+  (12, 'Mamby/Tenner', 'Deshaun Watson'),
+  (12, 'Mamby/Tenner', 'Bijan Robinson'),
+  (12, 'Mamby/Tenner', 'D''Andre Swift'),
+  (12, 'Mamby/Tenner', 'Nico Collins'),
+  (12, 'Mamby/Tenner', 'Garrett Wilson'),
+  (12, 'Mamby/Tenner', 'T.J. Hockenson'),
+  (12, 'Mamby/Tenner', 'Tony Pollard'),
+  (12, 'Mamby/Tenner', 'Jakobi Meyers'),
+  (12, 'Mamby/Tenner', 'Ka''imi Fairbairn'),
+  (12, 'Mamby/Tenner', 'A.J. Brown'),
+  (12, 'Mamby/Tenner', 'Stefon Diggs'),
+  (12, 'Mamby/Tenner', 'Aaron Jones Sr.'),
+  (12, 'Mamby/Tenner', 'Brian Robinson Jr.'),
+  (12, 'Mamby/Tenner', 'Khalil Shakir'),
+  (12, 'Mamby/Tenner', 'Darren Waller'),
+  (12, 'Mamby/Tenner', 'Cam Ward'),
+  (12, 'Mamby/Tenner', 'RJ Harvey'),
+  (12, 'Caden', 'Josh Allen'),
+  (12, 'Caden', 'Ashton Jeanty'),
+  (12, 'Caden', 'Bucky Irving'),
+  (12, 'Caden', 'Ja''Marr Chase'),
+  (12, 'Caden', 'Chris Olave'),
+  (12, 'Caden', 'Mike Gesicki'),
+  (12, 'Caden', 'Rhamondre Stevenson'),
+  (12, 'Caden', 'Jacory Croskey-Merritt'),
+  (12, 'Caden', 'Will Reichard'),
+  (12, 'Caden', 'Jordan Mason'),
+  (12, 'Caden', 'Mike Washington Jr.'),
+  (12, 'Caden', 'Jared Goff'),
+  (12, 'Caden', 'Omar Cooper Jr.'),
+  (12, 'Caden', 'Caleb Douglas'),
+  (12, 'Caden', 'Kenny Gainwell'),
+  (12, 'Caden', 'Tank Dell'),
+  (12, 'Big E', 'Trevor Lawrence'),
+  (12, 'Big E', 'Jonathan Taylor'),
+  (12, 'Big E', 'Chuba Hubbard'),
+  (12, 'Big E', 'George Pickens'),
+  (12, 'Big E', 'Emeka Egbuka'),
+  (12, 'Big E', 'Isaiah Likely'),
+  (12, 'Big E', 'Travis Kelce'),
+  (12, 'Big E', 'Zach Charbonnet'),
+  (12, 'Big E', 'Dominic Zvada'),
+  (12, 'Big E', 'Rome Odunze'),
+  (12, 'Big E', 'Parker Washington'),
+  (12, 'Big E', 'Rico Dowdle'),
+  (12, 'Big E', 'Chris Boswell'),
+  (12, 'Big E', 'Devaughn Vele'),
+  (12, 'Big E', 'Keenan Allen'),
+  (12, 'Big E', 'Seth McGowan'),
+  (12, 'Big E', 'Davante Adams'),
+  (12, 'Wally', 'Dak Prescott'),
+  (12, 'Wally', 'Chase Brown'),
+  (12, 'Wally', 'Javonte Williams'),
+  (12, 'Wally', 'DeVonta Smith'),
+  (12, 'Wally', 'Jameson Williams'),
+  (12, 'Wally', 'Tucker Kraft'),
+  (12, 'Wally', 'Omarion Hampton'),
+  (12, 'Wally', 'Antonio Williams'),
+  (12, 'Wally', 'Andre Szmyt'),
+  (12, 'Wally', 'Jadarian Price'),
+  (12, 'Wally', 'Kaelon Black'),
+  (12, 'Wally', 'Jordyn Tyson'),
+  (12, 'Wally', 'Bryce Young'),
+  (12, 'Wally', 'Denzel Boston'),
+  (12, 'Wally', 'Tyler Bass'),
+  (12, 'Wally', 'Pat Freiermuth'),
+  (12, 'JM/Cameron', 'Fernando Mendoza'),
+  (12, 'JM/Cameron', 'Jahmyr Gibbs'),
+  (12, 'JM/Cameron', 'Cam Skattebo'),
+  (12, 'JM/Cameron', 'Drake London'),
+  (12, 'JM/Cameron', 'Carnell Tate'),
+  (12, 'JM/Cameron', 'Chig Okonkwo'),
+  (12, 'JM/Cameron', 'Quinshon Judkins'),
+  (12, 'JM/Cameron', 'Ollie Gordon II'),
+  (12, 'JM/Cameron', 'Drew Stevens'),
+  (12, 'JM/Cameron', 'Jeremiyah Love'),
+  (12, 'JM/Cameron', 'Marvin Harrison Jr.'),
+  (12, 'JM/Cameron', 'Josh Jacobs'),
+  (12, 'JM/Cameron', 'Brock Purdy'),
+  (12, 'JM/Cameron', 'Makai Lemon'),
+  (12, 'JM/Cameron', 'Adonai Mitchell'),
+  (12, 'JM/Cameron', 'Ryan Flournoy'),
+  (12, 'JM/Cameron', 'Lamar Jackson');
 
 -- 4. Merge duplicate 2026 roster_entries rows for the same player (keeps the
 -- oldest row, folds the others' proj/actual/started/teamId into it).
@@ -2200,7 +2368,7 @@ with ents as (
 )
 delete from roster_entries where id in (select id from ents where rn > 1);
 
--- 5. Roster rows for anyone on a roster in weeks 1-11 who doesn't have one yet
+-- 5. Roster rows for anyone on a roster in weeks 1-12 who doesn't have one yet
 with mem as (
   select regexp_replace(lower(rm.player_name), '[^a-z0-9]', '', 'g') as nk,
          jsonb_object_agg(rm.week::text, t.id::text) as team_map,
@@ -2248,11 +2416,11 @@ with mem as (
 update roster_entries re
 set team_id = coalesce(mem.last_team_id, re.team_id),
     stats = coalesce(re.stats, '{}'::jsonb) || jsonb_build_object(
-      -- keep any snapshot for weeks after this script's last week (12+), replace weeks 1-11
-      'teamId', (coalesce(re.stats->'teamId', '{}'::jsonb) - array['1','2','3','4','5','6','7','8','9','10','11']) || coalesce(mem.team_map, '{}'::jsonb),
-      'actual', coalesce(re.stats->'actual', '{}'::jsonb) - array(select g::text from generate_series(1, 11) g where not (g = any(coalesce(mem.weeks, '{}'::integer[])))),
-      'started', coalesce(re.stats->'started', '{}'::jsonb) - array(select g::text from generate_series(1, 11) g where not (g = any(coalesce(mem.weeks, '{}'::integer[])))),
-      'proj', coalesce(re.stats->'proj', '{}'::jsonb) - array(select g::text from generate_series(1, 11) g where not (g = any(coalesce(mem.weeks, '{}'::integer[]))))
+      -- keep any snapshot for weeks after this script's last week (13+), replace weeks 1-12
+      'teamId', (coalesce(re.stats->'teamId', '{}'::jsonb) - array['1','2','3','4','5','6','7','8','9','10','11','12']) || coalesce(mem.team_map, '{}'::jsonb),
+      'actual', coalesce(re.stats->'actual', '{}'::jsonb) - array(select g::text from generate_series(1, 12) g where not (g = any(coalesce(mem.weeks, '{}'::integer[])))),
+      'started', coalesce(re.stats->'started', '{}'::jsonb) - array(select g::text from generate_series(1, 12) g where not (g = any(coalesce(mem.weeks, '{}'::integer[])))),
+      'proj', coalesce(re.stats->'proj', '{}'::jsonb) - array(select g::text from generate_series(1, 12) g where not (g = any(coalesce(mem.weeks, '{}'::integer[]))))
     )
 from players p
 left join mem on mem.nk = regexp_replace(lower(p.name), '[^a-z0-9]', '', 'g')
@@ -2621,7 +2789,33 @@ from (values
   ('2026-11-21T12:56|Freed|0', 11, '2026-11-21 12:56:00-05', 'Freed', 'Konata Mumpfield', 'dropped', null::text, null::integer, null::text),
   ('2026-11-21T20:39|Freed|1', 11, '2026-11-21 20:39:00-05', 'Freed', 'Samaje Perine', 'added', 'Free Agency', 0, null::text),
   ('2026-11-21T20:39|Freed|1', 11, '2026-11-21 20:39:00-05', 'Freed', 'Puka Nacua', 'dropped', null::text, null::integer, null::text),
-  ('2026-11-24T05:47|Reid|0', 12, '2026-11-24 05:47:00-05', 'Reid', 'Courtland Sutton', 'dropped', null::text, null::integer, null::text)
+  ('2026-11-24T05:47|Reid|0', 12, '2026-11-24 05:47:00-05', 'Reid', 'Courtland Sutton', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-24T09:21|Braden|0', 12, '2026-11-24 09:21:00-05', 'Braden', 'CJ Daniels', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-24T16:14|Caden|0', 12, '2026-11-24 16:14:00-05', 'Caden', 'Mark Andrews', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-24T22:22|Freed|0', 12, '2026-11-24 22:22:00-05', 'Freed', 'Terrance Ferguson', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T00:33|Dan|0', 12, '2026-11-25 00:33:00-05', 'Dan', 'Elic Ayomanor', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T02:53|Dan|0', 12, '2026-11-25 02:53:00-05', 'Dan', 'Justice Hill', 'added', 'Waivers', 1, null::text),
+  ('2026-11-25T02:53|Reid|0', 12, '2026-11-25 02:53:00-05', 'Reid', 'Will Shipley', 'added', 'Waivers', 1, null::text),
+  ('2026-11-25T02:53|John|0', 12, '2026-11-25 02:53:00-05', 'John', 'Jason Sanders', 'added', 'Waivers', 5, null::text),
+  ('2026-11-25T02:53|John|0', 12, '2026-11-25 02:53:00-05', 'John', 'Matt Gay', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T02:53|Mamby/Tenner|0', 12, '2026-11-25 02:53:00-05', 'Mamby/Tenner', 'Deshaun Watson', 'added', 'Waivers', 25, null::text),
+  ('2026-11-25T02:53|Mamby/Tenner|0', 12, '2026-11-25 02:53:00-05', 'Mamby/Tenner', 'Drake Maye', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T03:02|Caden|0', 12, '2026-11-25 03:02:00-05', 'Caden', 'Mike Gesicki', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-25T03:02|Caden|0', 12, '2026-11-25 03:02:00-05', 'Caden', 'Pat Bryant', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T08:22|Reid|0', 12, '2026-11-25 08:22:00-05', 'Reid', 'J.K. Dobbins', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T11:38|Dan|0', 12, '2026-11-25 11:38:00-05', 'Dan', 'TreVeyon Henderson', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T11:38|Dan|1', 12, '2026-11-25 11:38:00-05', 'Dan', 'Konata Mumpfield', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-25T17:05|Wally|0', 12, '2026-11-25 17:05:00-05', 'Wally', 'Jalen Coker', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-25T17:05|Wally|0', 12, '2026-11-25 17:05:00-05', 'Wally', 'Brandon Aiyuk', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-26T11:17|JM/Cameron|0', 12, '2026-11-26 11:17:00-05', 'JM/Cameron', 'Spencer Shrader', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-26T11:17|JM/Cameron|0', 12, '2026-11-26 11:17:00-05', 'JM/Cameron', 'Drew Stevens', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-26T12:10|Wally|0', 12, '2026-11-26 12:10:00-05', 'Wally', 'Andre Szmyt', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-26T12:10|Wally|0', 12, '2026-11-26 12:10:00-05', 'Wally', 'Brandon Aiyuk', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-26T23:02|Braden|0', 12, '2026-11-26 23:02:00-05', 'Braden', 'Josh Cameron', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-27T02:07|Reid|0', 12, '2026-11-27 02:07:00-05', 'Reid', 'Jalen Coker', 'added', 'Waivers', 1, null::text),
+  ('2026-11-28T19:09|Freed|0', 12, '2026-11-28 19:09:00-05', 'Freed', 'Brian Thomas Jr.', 'added', 'Free Agency', 0, null::text),
+  ('2026-11-29T13:27|Freed|0', 12, '2026-11-29 13:27:00-05', 'Freed', 'Michael Mayer', 'dropped', null::text, null::integer, null::text),
+  ('2026-11-29T13:27|Freed|0', 12, '2026-11-29 13:27:00-05', 'Freed', 'Tommy Tremble', 'added', 'Free Agency', 0, null::text)
 ) as v(txn_key, week, occurred_at, manager_name, player_name, move_type, source, bid, from_manager)
 cross join (select id from seasons where year = 2026) s
 join managers m on m.name = v.manager_name
@@ -2647,7 +2841,8 @@ select m.name as manager,
   count(*) filter (where re.stats->'teamId'->>'8' = t.id::text) as wk8,
   count(*) filter (where re.stats->'teamId'->>'9' = t.id::text) as wk9,
   count(*) filter (where re.stats->'teamId'->>'10' = t.id::text) as wk10,
-  count(*) filter (where re.stats->'teamId'->>'11' = t.id::text) as wk11
+  count(*) filter (where re.stats->'teamId'->>'11' = t.id::text) as wk11,
+  count(*) filter (where re.stats->'teamId'->>'12' = t.id::text) as wk12
 from teams t
 join seasons s on s.id = t.season_id and s.year = 2026
 join managers m on m.id = t.manager_id
