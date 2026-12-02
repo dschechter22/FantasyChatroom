@@ -43,6 +43,37 @@ export function LayoutProvider({ children }) {
     meta.setAttribute('content', effectiveMobile ? `width=${PHONE_LAYOUT_WIDTH}` : 'width=device-width, initial-scale=1')
   }, [mounted, effectiveMobile])
 
+  // Compact tables on phones, and shrink any table still wider than its box so
+  // it fits without sideways scrolling. Stops at 65% so text stays readable;
+  // anything wider than that (the draft board) still scrolls.
+  useEffect(() => {
+    if (!mounted) return
+    const root = document.documentElement
+    root.classList.toggle('fc-compact', effectiveMobile)
+    let frame = 0
+    const fit = () => {
+      frame = 0
+      document.querySelectorAll('table').forEach(t => {
+        if (t.parentElement.closest('table')) return
+        t.style.zoom = ''
+        if (!effectiveMobile) return
+        const room = t.parentElement.clientWidth
+        const need = t.scrollWidth
+        if (room && need > room + 1) t.style.zoom = String(Math.max(0.65, Math.floor((room / need) * 100) / 100))
+      })
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(fit) }
+    schedule()
+    const watcher = new MutationObserver(schedule)
+    watcher.observe(document.body, { childList: true, subtree: true, characterData: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      watcher.disconnect()
+      window.removeEventListener('resize', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [mounted, effectiveMobile])
+
   const tokens = {
     bg:        d ? '#1b202c'                : '#f4f1ec',
     text:      d ? '#f2ead8'                : '#0d2152',

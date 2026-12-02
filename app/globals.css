@@ -4,3 +4,22 @@ html, body {
   max-width: 100%;
   overflow-x: hidden;
 }
+
+/* Phone browsers "boost" some text on wide layouts, which made menu rows
+   different sizes and pushed tables off screen. Use the sizes as written. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Phone layout (class set by LayoutContext): tighter tables. !important because
+   the pages style their cells inline. */
+html.fc-compact table th,
+html.fc-compact table td {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  letter-spacing: 0 !important;
+  min-width: 0 !important;
+}
+html.fc-compact table th { font-size: 10px !important; }
+html.fc-compact table td { font-size: 12px !important; }

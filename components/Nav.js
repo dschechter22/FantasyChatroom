@@ -62,6 +62,8 @@ export default function Nav() {
   const navBg = d ? 'rgba(24,28,38,0.96)' : 'rgba(244,241,236,0.97)'
   const dropBg = d ? '#252b39' : '#faf8f5'
   const activeBorder = d ? '#e8dcc0' : '#0d2152'
+  // the sportsbook keeps its bet slip pinned to the bottom edge
+  const fabBottom = pathname === '/sportsbook' ? 96 : 20
 
   // Open whichever accordion section holds the current page, so the mobile
   // menu lands on something recognisable rather than fully collapsed.
@@ -125,30 +127,33 @@ export default function Nav() {
         .fc-drop a:hover { color: ${text}; background: ${d ? 'rgba(255,255,255,0.05)' : 'rgba(13,33,82,0.05)'}; }
         .fc-drop a.active { color: ${text}; font-weight: 600; }
 
-        .fc-hamburger { display: none; }
-
-        /* Mobile */
-        .fc-mobile { border-top: 1px solid ${border}; display: none; max-height: calc(100vh - 110px); overflow-y: auto; }
-        .fc-mobile.open { display: block; }
-        .fc-mobile a { display: block; padding: 13px 16px; border-bottom: 1px solid ${border}; color: ${muted}; text-decoration: none; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 400; }
-        .fc-mobile a.active { color: ${text}; font-weight: 600; background: ${d ? 'rgba(255,255,255,0.04)' : 'rgba(13,33,82,0.04)'}; }
-        .fc-mobile-group { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; padding: 13px 16px; border: 0; border-bottom: 1px solid ${border}; background: none; color: ${muted}; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; font-family: 'Inter', sans-serif; cursor: pointer; }
-        .fc-mobile-group.has-active { color: ${text}; font-weight: 600; }
-        .fc-mobile-sub a { padding-left: 34px; font-size: 12px; background: ${d ? 'rgba(255,255,255,0.02)' : 'rgba(13,33,82,0.02)'}; }
+        /* Phones: a thumb-reach button bottom right opens the menu as a sheet.
+           Sizes are large because phones lay the site out 560px wide and scale
+           it down. One font size for every row, headings and pages alike. */
+        .fc-fab { display: none; position: fixed; right: 20px; bottom: calc(${fabBottom}px + env(safe-area-inset-bottom)); z-index: 170; width: 76px; height: 76px; border-radius: 50%; border: 2px solid ${d ? '#1b202c' : '#f4f1ec'}; background: ${activeBorder}; color: ${d ? '#1b202c' : '#f4f1ec'}; font-size: 32px; line-height: 1; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+        .fc-backdrop { position: fixed; inset: 0; z-index: 160; background: rgba(0,0,0,0.45); }
+        .fc-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 165; max-height: 78vh; overflow-y: auto; overscroll-behavior: contain; background: ${dropBg}; border-top: 1px solid ${border}; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,0.3); padding: 8px 0 calc(${fabBottom + 96}px + env(safe-area-inset-bottom)); font-family: 'Inter', sans-serif; }
+        .fc-sheet a, .fc-sheet-group { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 60px; padding: 14px 24px; border: 0; border-bottom: 1px solid ${border}; background: none; color: ${muted}; text-decoration: none; text-align: left; font-family: 'Inter', sans-serif; font-size: 18px; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 400; cursor: pointer; }
+        .fc-sheet a.active, .fc-sheet-group.has-active { color: ${text}; font-weight: 600; }
+        .fc-sheet-sub a { padding-left: 48px; background: ${d ? 'rgba(255,255,255,0.03)' : 'rgba(13,33,82,0.03)'}; }
+        .fc-sheet .fc-btn { font-size: 14px; padding: 10px 14px; }
+        .fc-sheet .fc-caret { font-size: 12px; }
 
         @media (max-width: 900px) {
           .fc-link-row { display: none; }
-          .fc-hamburger { display: flex; }
+          .fc-fab { display: flex; }
         }
 
         ${effectiveMobile ? `
           .fc-link-row { display: none !important; }
-          .fc-hamburger { display: flex !important; }
+          .fc-fab { display: flex !important; }
+          .fc-nav .fc-logo { font-size: 22px; }
+          .fc-nav .fc-btn { font-size: 14px; padding: 8px 14px; }
         ` : ''}
 
         ${!effectiveMobile ? `
           .fc-link-row { display: flex !important; }
-          .fc-hamburger { display: none !important; }
+          .fc-fab, .fc-sheet, .fc-backdrop { display: none !important; }
         ` : ''}
       `}</style>
 
@@ -158,13 +163,6 @@ export default function Nav() {
           <div className="fc-controls">
             <button onClick={toggleTheme} className="fc-btn">{d ? 'Light' : 'Dark'}</button>
             <button onClick={toggleLayout} className="fc-btn">{effectiveMobile ? 'Desktop' : 'Mobile'}</button>
-            <button
-              className="fc-btn fc-hamburger"
-              onClick={() => setMenuOpen(o => !o)}
-              style={{ fontSize: '15px', lineHeight: 1 }}
-            >
-              {menuOpen ? '✕' : '☰'}
-            </button>
           </div>
         </div>
 
@@ -210,8 +208,11 @@ export default function Nav() {
           })}
         </div>
 
-        {/* Mobile */}
-        <div className={`fc-mobile${menuOpen ? ' open' : ''}`}>
+      </nav>
+
+      {/* Mobile */}
+      {menuOpen && <div className="fc-backdrop" onClick={closeAll} />}
+      {menuOpen && <div className="fc-sheet">
           {SECTIONS.map(section => {
             if (!section.items) {
               return (
@@ -236,14 +237,14 @@ export default function Nav() {
             return (
               <div key={section.label}>
                 <button
-                  className={`fc-mobile-group${sectionHasPath(section, pathname) ? ' has-active' : ''}`}
+                  className={`fc-sheet-group${sectionHasPath(section, pathname) ? ' has-active' : ''}`}
                   aria-expanded={open}
                   onClick={() => setOpenGroup(g => (g === section.label ? null : section.label))}
                 >
                   {section.label}<span className="fc-caret">{open ? '▲' : '▼'}</span>
                 </button>
                 {open && (
-                  <div className="fc-mobile-sub">
+                  <div className="fc-sheet-sub">
                     {section.items.map(([label, href]) => (
                       <a
                         key={`${section.label}-${href}`}
@@ -259,8 +260,16 @@ export default function Nav() {
               </div>
             )
           })}
-        </div>
-      </nav>
+      </div>}
+
+      <button
+        className="fc-fab"
+        onClick={() => setMenuOpen(o => !o)}
+        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={menuOpen}
+      >
+        {menuOpen ? '✕' : '☰'}
+      </button>
     </>
   )
 }
