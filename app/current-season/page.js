@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, Fragment } from 'react'
+import { useState, useEffect, useMemo, Fragment } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
@@ -10,6 +10,7 @@ import { resolveSchedule, REG_SEASON_WEEKS } from '../../lib/schedule'
 import { computeByeImpact } from '../../lib/byeWeeks'
 import TeamPanel from '../../components/TeamPanel'
 import { sortStandings } from '../../lib/tiebreak'
+import { clinchPicture } from '../../lib/clinch'
 import { loadEspnAvgs, normName } from '../../lib/espnAvgs'
 export const dynamic = 'force-dynamic'
 
@@ -369,6 +370,21 @@ export default function CurrentSeasonPage() {
 
   // wins, then head-to-head among teams that are level (the league's tiebreak), then points for
   const standings = sortStandings(rows, matchups)
+
+  // y = clinched a playoff berth, z = clinched a bye. Memoized: it plays out
+  // every remaining result.
+  const clinch = useMemo(() => (teams.length ? clinchPicture({
+    teams: teams.map(t => ({ id: t.id, wins: t.wins || 0, losses: t.losses || 0, ties: t.ties || 0, pf: rows.find(r => r.id === t.id)?.pf || 0 })),
+    schedule: resolveSchedule(teams).games,
+    matchups,
+  }) : null), [teams, matchups])
+  const clinchMark = id => {
+    const mark = clinch?.byTeam[id]?.mark
+    return mark ? <span title={mark === 'z' ? 'Clinched a first-round bye' : 'Clinched a playoff berth'} style={{ color: green, fontWeight: '700' }}> - {mark}</span> : null
+  }
+  const clinchLegend = clinch && Object.values(clinch.byTeam).some(e => e.mark) && (
+    <p style={{ color: muted, fontSize: '11px', marginTop: '10px' }}>y — clinched playoff berth · z — clinched first-round bye</p>
+  )
   const ljRanked = [...rows].sort((a, b) => b.allPlayWinPct - a.allPlayWinPct)
 
   // Same All-Play Win% vs Luck bubble plot as the dedicated /lj-index page,
@@ -633,9 +649,8 @@ export default function CurrentSeasonPage() {
                         <td style={{ ...cStyle('center'), color: playoff ? (bubble ? gold : green) : muted, fontWeight: '600' }}>{ordinal(i + 1)}</td>
                         <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                            {r.name}
-                            {playoff && !bubble && <span style={{ fontSize: '9px', color: green, border: `1px solid ${green}`, padding: '1px 4px', letterSpacing: '0.1em' }}>IN</span>}
-                            {bubble && <span style={{ fontSize: '9px', color: gold, border: `1px solid ${gold}`, padding: '1px 4px', letterSpacing: '0.1em' }}>BUBBLE</span>}
+                            <span>{r.name}{clinchMark(r.id)}</span>
+                            {bubble && !clinch?.byTeam[r.id]?.mark && <span style={{ fontSize: '9px', color: gold, border: `1px solid ${gold}`, padding: '1px 4px', letterSpacing: '0.1em' }}>BUBBLE</span>}
                           </span>
                         </td>
                         <td style={cStyle('center')}>{r.wins}</td>
@@ -660,6 +675,55 @@ export default function CurrentSeasonPage() {
                 </tbody>
               </table>
             </div>
+            {clinchLegend}
+          </div>
+        )}
+
+        {/* ── SECTION: CLINCH SCENARIOS ── */}
+        {clinch && (
+          <div style={{ marginBottom: '64px' }}>
+            <SectionLabel id="clinch">{clinch.nextWeek ? `Clinch Scenarios — Week ${clinch.nextWeek}` : 'Clinched'}</SectionLabel>
+            <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '1fr 1fr', gap: '16px', alignItems: 'start' }}>
+              {[['berth', 'Playoff Berth', 'y', 'Top 6'], ['bye', 'First-Round Bye', 'z', 'Top 2']].map(([key, title, letter, cut]) => {
+                const group = status => standings.filter(r => clinch.byTeam[r.id]?.[key].status === status)
+                const done = group('clinched'), can = group('canClinch'), alive = group('alive'), out = group('out')
+                const nameOf = id => standings.find(r => r.id === id)?.name
+                const phrase = path => path.map(p => (p.own ? p.result : `${nameOf(p.teamId)} loss`)).join(' + ')
+                const line = (label, list) => list.length > 0 && (
+                  <div style={{ padding: '10px 16px', fontSize: '12px', color: muted, borderTop: `1px solid ${border}` }}>
+                    {label}: {list.map(r => r.name).join(', ')}
+                  </div>
+                )
+                return (
+                  <div key={key} style={{ border: `1px solid ${border}`, background: cardBg }}>
+                    <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', fontSize: '10px', letterSpacing: '0.15em', textTransform: 'uppercase', color: muted }}>
+                      <span>{title}</span><span>{cut}</span>
+                    </div>
+                    {done.length > 0 && (
+                      <div style={{ padding: '10px 16px', borderTop: `1px solid ${border}`, fontSize: '13px' }}>
+                        <span style={{ color: green, fontWeight: '600' }}>Clinched ({letter}): </span>{done.map(r => r.name).join(', ')}
+                      </div>
+                    )}
+                    {can.map(r => (
+                      <div key={r.id} style={{ padding: '10px 16px', borderTop: `1px solid ${border}` }}>
+                        <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '15px', marginBottom: '4px' }}>{r.name} <span style={{ fontFamily: 'inherit', fontSize: '11px', color: muted }}>clinches with</span></div>
+                        {clinch.byTeam[r.id][key].options.map((path, i) => (
+                          <div key={i} style={{ fontSize: '13px', lineHeight: 1.6 }}>
+                            {i > 0 && <span style={{ color: gold, fontSize: '10px', letterSpacing: '0.1em', marginRight: '6px' }}>OR</span>}
+                            {phrase(path)}
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                    {line(clinch.nextWeek ? 'Alive, can’t clinch this week' : 'Missed', alive)}
+                    {line(key === 'berth' ? 'Eliminated' : 'Out of reach', out)}
+                  </div>
+                )
+              })}
+            </div>
+            <p style={{ color: muted, fontSize: '11px', marginTop: '10px' }}>
+              Guaranteed clinches only. Ties go to head-to-head, then points for; since future points are unknown, a team could still get in on points for without a listed result.
+            </p>
           </div>
         )}
 
@@ -934,7 +998,7 @@ export default function CurrentSeasonPage() {
                     return (
                       <tr key={r.name} style={{ background: i % 2 === 0 ? 'transparent' : rowAlt }}>
                         <td style={{ ...cStyle('center'), fontWeight: '700', color: i === 0 ? gold : muted }}>{i + 1}</td>
-                        <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{r.name}</td>
+                        <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{r.name}{clinchMark(r.id)}</td>
                         {!effectiveMobile && <td style={{ ...cStyle(), color: muted, fontSize: '12px' }}>{r.teamName}</td>}
                         <td style={cStyle('center')}>{r.wins}-{r.losses}</td>
                         {!effectiveMobile && <td style={cStyle('right')}>{r.pf.toFixed(2)}</td>}
@@ -967,6 +1031,7 @@ export default function CurrentSeasonPage() {
                 </tbody>
               </table>
             </div>
+            {clinchLegend}
           </div>
         )}
 
