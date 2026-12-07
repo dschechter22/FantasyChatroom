@@ -5,8 +5,8 @@ import { useLayout } from '../../hooks/useLayout'
 export default function StatsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, gold, blue, green, red } = useLayout()
 
-  const Section = ({ title, color, children }) => (
-    <div style={{ marginBottom: '48px' }}>
+  const Section = ({ id, title, color, children }) => (
+    <div id={id} style={{ marginBottom: '48px', scrollMarginTop: '90px' }}>
       <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? '22px' : '28px', fontWeight: '400', color: text, marginBottom: '20px', paddingBottom: '12px', borderBottom: `2px solid ${color || border}` }}>
         {title}
       </h2>
@@ -39,6 +39,17 @@ export default function StatsPage() {
     </div>
   )
 
+  const Example = ({ title, setup, steps, result }) => (
+    <div style={{ background: cardBg, padding: effectiveMobile ? '16px' : '24px', marginBottom: '1px', borderLeft: `3px solid ${border}` }}>
+      <div style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? '16px' : '18px', color: text, marginBottom: '8px' }}>{title}</div>
+      <p style={{ fontSize: '12px', color: muted, lineHeight: 1.6, marginBottom: '8px' }}>{setup}</p>
+      <ol style={{ fontSize: '12px', color: text, lineHeight: 1.7, paddingLeft: '18px', marginBottom: '8px' }}>
+        {steps.map(s => <li key={s}>{s}</li>)}
+      </ol>
+      <div style={{ fontSize: '12px', color: gold, fontWeight: '600' }}>{result}</div>
+    </div>
+  )
+
   return (
     <div style={{ background: bg, minHeight: '100vh', color: text, fontFamily: "'Inter', sans-serif" }}>
       <Nav />
@@ -50,6 +61,78 @@ export default function StatsPage() {
         <p style={{ color: muted, fontSize: '12px', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '48px' }}>
           How every metric on this site is calculated
         </p>
+
+        <Section id="tiebreakers" title="Playoff Seeding & Tiebreakers" color={green}>
+          <Metric
+            name="How seeds are set"
+            tagline="ESPN's default for head-to-head points leagues"
+            inputs={[
+              ['Record', 'Teams are ranked by regular season record first. Tiebreakers only apply to teams with identical records.'],
+              ['Playoff field', '6 teams make the playoffs. Seeds 1 and 2 get a first-round bye.'],
+              ['Standings marks', 'y = clinched a playoff berth. z = clinched a first-round bye.'],
+            ]}
+          />
+          <Metric
+            name="Tiebreakers, in order"
+            tagline="Move down only if the step above does not settle it"
+            inputs={[
+              ['1. Head-to-head', 'Best record in games among the tied teams. Only used if every tied team has played every other tied team the same number of times. Otherwise skip to step 2.'],
+              ['2. Points For', 'Most total points scored in the regular season.'],
+              ['3. Division record', 'Skipped here, since the league has no divisions.'],
+              ['4. Points Against', 'The team with more points scored against it ranks higher.'],
+              ['5. Coin flip', 'A virtual coin flip by ESPN.'],
+            ]}
+            notes="Steps 4 and 5 would only matter if two teams had exactly the same Points For, so the standings and clinch scenarios on this site stop at Points For."
+          />
+          <Metric
+            name="Three or more teams tied"
+            tagline="One seed at a time"
+            inputs={[
+              ['Seed one team', 'Run the tiebreakers on the whole group to find the one team that gets the highest open seed.'],
+              ['Start over', 'The teams still tied go back to step 1 (head-to-head) with the seeded team removed.'],
+              ['Equal meetings', 'Weeks 10-14 repeat weeks 1-5, so some pairs play twice and others once. That is when head-to-head gets skipped for a group.'],
+              ['No sweep rule', "ESPN's article gives no exception for a team that beat (or lost to) everyone else in the group when meetings are unequal."],
+            ]}
+          />
+
+          <Example
+            title="Example 1: two teams, one has the head-to-head edge"
+            setup="Team A and Team B are both 8-6. A beat B in their only meeting. B has scored 100 more points."
+            steps={['Head-to-head: A is 1-0 against B.']}
+            result="A gets the higher seed. Points For never comes into it."
+          />
+          <Example
+            title="Example 2: two teams split their games"
+            setup="Team A and Team B are both 8-6. They played twice and each won once. A has 1,810 points, B has 1,795."
+            steps={['Head-to-head: 1-1, so it does not settle the tie.', 'Points For: A has more.']}
+            result="A gets the higher seed."
+          />
+          <Example
+            title="Example 3: three teams, equal meetings"
+            setup="A, B and C are all 8-6 and each pair played once. A beat B and C. B beat C."
+            steps={['Everyone met the same number of times, so head-to-head counts: A is 2-0, B is 1-1, C is 0-2.', 'A is seeded. B and C start over: B beat C.']}
+            result="Order: A, B, C."
+          />
+          <Example
+            title="Example 4: three teams, everyone 1-1"
+            setup="All 8-6, each pair played once. A beat B, B beat C, C beat A. Points For: C 1,850, B 1,820, A 1,780."
+            steps={['Head-to-head: all three are 1-1.', 'Points For: C has the most and is seeded first.', 'A and B start over at head-to-head: A beat B.']}
+            result="Order: C, A, B. A finishes above B despite scoring fewer points."
+          />
+          <Example
+            title="Example 5: three teams, unequal meetings"
+            setup="All 8-6. A played B twice and won both, and played C once and won. B and C played once. Points For: C 1,850, B 1,820, A 1,780."
+            steps={['The pairs did not all meet the same number of times, so head-to-head is skipped, even though A is 3-0 against the group.', 'Points For: C is seeded first.', 'A and B start over at head-to-head: A is 2-0 against B.']}
+            result="Order: C, A, B."
+          />
+          <Metric
+            name="Tied playoff game"
+            notes="If a playoff matchup ends in a tie, the higher seed advances."
+          />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '12px', lineHeight: 1.6 }}>
+            Source: <a href="https://support.espn.com/hc/en-us/articles/360058038711" target="_blank" rel="noreferrer" style={{ color: blue }}>ESPN: H2H Points League Playoff Seeding, How Tiebreakers Work</a>
+          </p>
+        </Section>
 
         <Section title="Power Score" color={gold}>
           <Metric

@@ -742,7 +742,7 @@ export default function CurrentSeasonPage() {
               })}
             </div>
             <p style={{ color: muted, fontSize: '11px', marginTop: '10px' }}>
-              Ties on record go to head-to-head (only if the tied teams have all met the same number of times), then points for. Points margins are from today’s totals.
+              Ties on record go to head-to-head (only if the tied teams have all met the same number of times), then points for. Points margins are from today’s totals. <a href="/stats#tiebreakers" style={{ color: accent }}>Full tiebreaker rules and examples</a>
             </p>
           </div>
         )}
