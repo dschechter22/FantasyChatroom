@@ -688,7 +688,16 @@ export default function CurrentSeasonPage() {
                 const group = status => standings.filter(r => clinch.byTeam[r.id]?.[key].status === status)
                 const done = group('clinched'), can = group('canClinch'), alive = group('alive'), out = group('out')
                 const nameOf = id => standings.find(r => r.id === id)?.name
-                const phrase = path => path.map(p => (p.own ? p.result : `${nameOf(p.teamId)} loss`)).join(' + ')
+                const span = clinch.weeksLeft > 1 ? 'rest of season' : 'this week'
+                const pointsText = p => (p.gap > 0
+                  ? `not get outscored by ${nameOf(p.teamId)} by ${p.gap.toFixed(2)}+ ${span}`
+                  : p.gap < 0
+                    ? `outscore ${nameOf(p.teamId)} by more than ${(-p.gap).toFixed(2)} ${span}`
+                    : `outscore ${nameOf(p.teamId)} ${span}`)
+                const phrase = o => [
+                  ...o.results.map(p => (p.own ? p.result : `${nameOf(p.teamId)} loss`)),
+                  ...o.points.map(pointsText),
+                ].join(' + ')
                 const line = (label, list) => list.length > 0 && (
                   <div style={{ padding: '10px 16px', fontSize: '12px', color: muted, borderTop: `1px solid ${border}` }}>
                     {label}: {list.map(r => r.name).join(', ')}
@@ -707,12 +716,23 @@ export default function CurrentSeasonPage() {
                     {can.map(r => (
                       <div key={r.id} style={{ padding: '10px 16px', borderTop: `1px solid ${border}` }}>
                         <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '15px', marginBottom: '4px' }}>{r.name} <span style={{ fontFamily: 'inherit', fontSize: '11px', color: muted }}>clinches with</span></div>
-                        {clinch.byTeam[r.id][key].options.map((path, i) => (
+                        {clinch.byTeam[r.id][key].options.slice(0, 4).map((o, i) => (
                           <div key={i} style={{ fontSize: '13px', lineHeight: 1.6 }}>
                             {i > 0 && <span style={{ color: gold, fontSize: '10px', letterSpacing: '0.1em', marginRight: '6px' }}>OR</span>}
-                            {phrase(path)}
+                            {phrase(o)}
                           </div>
                         ))}
+                        {clinch.byTeam[r.id][key].options.length > 4 && (
+                          <details>
+                            <summary style={{ fontSize: '11px', color: muted, cursor: 'pointer', marginTop: '4px' }}>{clinch.byTeam[r.id][key].options.length - 4} more ways</summary>
+                            {clinch.byTeam[r.id][key].options.slice(4).map((o, i) => (
+                              <div key={i} style={{ fontSize: '13px', lineHeight: 1.6 }}>
+                                <span style={{ color: gold, fontSize: '10px', letterSpacing: '0.1em', marginRight: '6px' }}>OR</span>
+                                {phrase(o)}
+                              </div>
+                            ))}
+                          </details>
+                        )}
                       </div>
                     ))}
                     {line(clinch.nextWeek ? 'Alive, can’t clinch this week' : 'Missed', alive)}
@@ -722,7 +742,7 @@ export default function CurrentSeasonPage() {
               })}
             </div>
             <p style={{ color: muted, fontSize: '11px', marginTop: '10px' }}>
-              Guaranteed clinches only. Ties go to head-to-head, then points for; since future points are unknown, a team could still get in on points for without a listed result.
+              Ties on record go to head-to-head (only if the tied teams have all met the same number of times), then points for. Points margins are from today’s totals.
             </p>
           </div>
         )}
