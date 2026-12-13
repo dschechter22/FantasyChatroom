@@ -8,7 +8,7 @@ import {
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
-import PowerScoreChart, { powerRows, PowerLegend } from '../../components/PowerScoreCharts'
+import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
 
 const MANAGER_COLORS = [
   '#4285F4', '#34A853', '#FBBC04', '#EA4335', '#46BDC6',
@@ -405,7 +405,7 @@ export default function GraphsPage() {
         {/* All-time power score: three views of every team-season */}
         <div style={{ marginBottom: '20px' }}>
           <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>
-            Managers · all-time power charts
+            Managers · power score charts below
           </p>
           <ManagerToggle selected={powerManagers} setSelected={setPowerManagers} />
           <p style={{ fontSize: '11px', color: muted, marginTop: '-8px' }}>
@@ -424,6 +424,18 @@ export default function GraphsPage() {
             <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
           </ChartCard>
         ))}
+
+        {/* Career arcs: one small chart per manager */}
+        <ChartCard title="Manager Career Arcs" subtitle="Each manager's power score by season, best career average first. Gray lines are everyone else; dashed line is the all-time average (50). Gold ring = champion. Hover a dot for its inputs.">
+          <ManagerArcs rows={allTimePower} managers={allManagers.filter(([s]) => powerManagers.includes(s))} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+        </ChartCard>
+
+        {/* Does an early pick help? */}
+        <ChartCard title="Draft Slot vs. Power Score" subtitle="Each manager's first-round slot against that season's power score. Short bars are the average for each slot; the dashed line is the overall trend. Hover a dot for its inputs.">
+          <PowerLegend d={d} muted={muted} text={text} current={null} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
+          <DraftSlotChart rows={allTimePower} picks={draftPicks} selected={powerManagers} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '10px' }}>About 9 seasons per slot, so a slot's average can swing a lot on one or two seasons. Read the overall trend more than any single slot.</p>
+        </ChartCard>
 
         {/* Chart 1: League avg PPG */}
         <ChartCard title="League Average PPG" subtitle="Mean score per game across all teams each season">

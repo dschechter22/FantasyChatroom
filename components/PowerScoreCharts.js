@@ -60,7 +60,7 @@ export function PowerLegend({ d, muted, text, current, managers }) {
         <i style={{ width: 60, height: 8, borderRadius: 4, display: 'inline-block', background: g(c(pal.mid), c(pal.hi)) }} /> 85
       </span>}
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><i style={ring(pal.champ)} />Champion</span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><i style={ring(text)} />{current} team</span>
+      {current && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><i style={ring(text)} />{current} team</span>}
     </div>
   )
 }
@@ -202,33 +202,187 @@ export default function PowerScoreChart({ variant, rows, selected, colorOf, d, e
   }
 
   const r = hover && isOn(hover.r) ? hover.r : null
+  return (
+    <div style={{ position: 'relative' }}>
+      {svg}
+      {r && <TeamTip r={r} x={hover.x} y={hover.y} text={text} muted={muted} gridColor={gridColor} surface={surface} />}
+    </div>
+  )
+}
+
+// The hover box: one team-season's score and inputs (plus its draft slot when given).
+function TeamTip({ r, x, y, pick, text, muted, gridColor, surface }) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1000
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  const tipW = 240, tipH = 200
-  const left = hover ? (hover.x + 14 + tipW > vw - 8 ? Math.max(8, hover.x - tipW - 14) : hover.x + 14) : 0
-  const top = hover ? (hover.y + 14 + tipH > vh - 8 ? Math.max(8, hover.y - tipH - 14) : hover.y + 14) : 0
+  const tipW = 240, tipH = pick ? 220 : 200
+  const left = x + 14 + tipW > vw - 8 ? Math.max(8, x - tipW - 14) : x + 14
+  const top = y + 14 + tipH > vh - 8 ? Math.max(8, y - tipH - 14) : y + 14
   const row = (k, v, sub) => (
     <tr><td style={{ padding: '2px 0', color: muted }}>{k}</td><td style={{ padding: '2px 0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{v}{sub && <span style={{ color: muted }}> {sub}</span>}</td></tr>
   )
   return (
+    <div style={{ position: 'fixed', left, top, width: tipW, pointerEvents: 'none', zIndex: 50, background: surface, color: text, border: `1px solid ${gridColor}`, borderRadius: 8, padding: '10px 12px', fontSize: 12, boxShadow: '0 6px 20px rgba(0,0,0,.2)' }}>
+      <div style={{ fontWeight: 700, fontSize: 13 }}>{r.year} {r.name}</div>
+      <div style={{ color: muted, marginBottom: 6 }}>{r.w}-{r.l}{r.result ? ` · ${r.result}` : ''}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{r.score.toFixed(1)}</div>
+      <div style={{ color: muted, marginBottom: 6 }}>#{r.rank} of {r.of} all-time</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <tbody>
+          {pick != null && row('Draft slot', `1.${String(pick).padStart(2, '0')}`)}
+          {row('PPG', r.ppg.toFixed(1), `vs ${r.lgPpg.toFixed(1)} (${signed(r.ppgVs)})`)}
+          {row('Median', r.median.toFixed(1), `vs ${r.lgMed.toFixed(1)} (${signed(r.medVs)})`)}
+          {row('All-play', `${r.ap.toFixed(1)}%`)}
+          {row('Games', r.games)}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ── Career arcs: one small chart per manager, power score by season ──
+export function ManagerArcs({ rows, managers, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+  const [hover, setHover] = useState(null)
+  if (!rows?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
+  const pal = palette(d)
+  const years = [...new Set(rows.map(r => r.year))].sort((a, b) => a - b)
+  const W = 300, H = 150, L = 26, R = W - 8, T = 10, B = H - 20
+  const X = yr => L + (years.indexOf(yr) / Math.max(1, years.length - 1)) * (R - L)
+  const Y = v => B - (Math.max(LO, Math.min(HI, v)) - LO) / (HI - LO) * (B - T)
+  const bySlug = {}
+  rows.forEach(r => { (bySlug[r.slug] ||= []).push(r) })
+  Object.values(bySlug).forEach(list => list.sort((a, b) => a.year - b.year))
+  const path = list => list.map((r, i) => `${i ? 'L' : 'M'}${X(r.year).toFixed(1)},${Y(r.score).toFixed(1)}`).join('')
+  // managers in order of career average power score
+  const panels = managers
+    .filter(([slug]) => bySlug[slug])
+    .map(([slug, name]) => {
+      const list = bySlug[slug]
+      return { slug, name, list, avg: list.reduce((s, r) => s + r.score, 0) / list.length, best: list.reduce((a, b) => (b.score > a.score ? b : a)) }
+    })
+    .sort((a, b) => b.avg - a.avg)
+  const others = Object.entries(bySlug)
+  return (
     <div style={{ position: 'relative' }}>
-      {svg}
-      {r && (
-        <div style={{ position: 'fixed', left, top, width: tipW, pointerEvents: 'none', zIndex: 50, background: surface, color: text, border: `1px solid ${gridColor}`, borderRadius: 8, padding: '10px 12px', fontSize: 12, boxShadow: '0 6px 20px rgba(0,0,0,.2)' }}>
-          <div style={{ fontWeight: 700, fontSize: 13 }}>{r.year} {r.name}</div>
-          <div style={{ color: muted, marginBottom: 6 }}>{r.w}-{r.l}{r.result ? ` · ${r.result}` : ''}</div>
-          <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{r.score.toFixed(1)}</div>
-          <div style={{ color: muted, marginBottom: 6 }}>#{r.rank} of {r.of} all-time</div>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <tbody>
-              {row('PPG', r.ppg.toFixed(1), `vs ${r.lgPpg.toFixed(1)} (${signed(r.ppgVs)})`)}
-              {row('Median', r.median.toFixed(1), `vs ${r.lgMed.toFixed(1)} (${signed(r.medVs)})`)}
-              {row('All-play', `${r.ap.toFixed(1)}%`)}
-              {row('Games', r.games)}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr 1fr' : 'repeat(3, 1fr)', gap: effectiveMobile ? '10px' : '16px' }}>
+        {panels.map(p => (
+          <div key={p.slug}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 }}>
+              <span style={{ fontSize: effectiveMobile ? 12 : 13, fontWeight: 600, color: text }}>
+                <i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(p.slug), marginRight: 6 }} />{p.name}
+              </span>
+              <span style={{ fontSize: 11, color: muted }}>avg {p.avg.toFixed(1)}</span>
+            </div>
+            <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block', overflow: 'visible' }}>
+              {[25, 50, 75].map(v => (
+                <g key={v}>
+                  <line x1={L} x2={R} y1={Y(v)} y2={Y(v)} stroke={gridColor} strokeDasharray={v === 50 ? '4 3' : undefined} strokeWidth={v === 50 ? 1.5 : 1} />
+                  <text x={L - 5} y={Y(v) + 3} textAnchor="end" fill={muted} fontSize={10}>{v}</text>
+                </g>
+              ))}
+              {[years[0], years[years.length - 1]].map(yr => (
+                <text key={yr} x={X(yr)} y={H - 4} textAnchor={yr === years[0] ? 'start' : 'end'} fill={muted} fontSize={10}>{yr}</text>
+              ))}
+              {others.filter(([slug]) => slug !== p.slug).map(([slug, list]) => (
+                <path key={slug} d={path(list)} fill="none" stroke={muted} strokeOpacity={0.18} strokeWidth={1} />
+              ))}
+              <path d={path(p.list)} fill="none" stroke={colorOf(p.slug)} strokeWidth={2} />
+              {p.list.map(r => {
+                const big = r.champ || r.current
+                const show = e => setHover({ r, x: e.clientX, y: e.clientY })
+                return (
+                  <g key={r.id}>
+                    <circle cx={X(r.year)} cy={Y(r.score)} r={big ? 4.5 : 3.5} fill={colorOf(p.slug)} stroke={r.champ ? pal.champ : r.current ? text : surface} strokeWidth={big ? 2 : 1.5} />
+                    <circle cx={X(r.year)} cy={Y(r.score)} r={10} fill="transparent" style={{ cursor: 'pointer' }}
+                      onMouseEnter={show} onMouseMove={show} onClick={show} onMouseLeave={() => setHover(null)} />
+                  </g>
+                )
+              })}
+            </svg>
+          </div>
+        ))}
+      </div>
+      {hover && <TeamTip r={hover.r} x={hover.x} y={hover.y} text={text} muted={muted} gridColor={gridColor} surface={surface} />}
+    </div>
+  )
+}
+
+// ── Draft slot vs power score: does an early first-round pick help? ──
+// picks: [{ season, manager_name, pick_in_round }] (first round only).
+export function DraftSlotChart({ rows, picks, selected, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+  const [hover, setHover] = useState(null)
+  if (!rows?.length || !picks?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
+  const pal = palette(d)
+  // Draft names can be shorter than the manager's site name ("JM" for "JM/Cameron").
+  const teamFor = (year, name) => rows.find(r => r.year === year && r.name === name)
+    || rows.find(r => r.year === year && r.name.split('/')[0] === name)
+  const pts = picks.map(p => {
+    const r = teamFor(Number(p.season), p.manager_name)
+    return r ? { r, pick: Number(p.pick_in_round) } : null
+  }).filter(Boolean)
+  if (!pts.length) return <p style={{ color: muted, fontSize: '12px' }}>No draft data matched.</p>
+  const pick = selected ? new Set(selected) : null
+  const isOn = q => !pick || pick.has(q.r.slug)
+  const filtered = !!pick && pts.some(q => !pick.has(q.r.slug))
+  const slots = Math.max(...pts.map(q => q.pick))
+  const W = effectiveMobile ? 420 : 940, H = effectiveMobile ? 360 : 420
+  const L = 44, R = W - 16, T = 16, B = H - 44
+  const fs = effectiveMobile ? 12 : 11, rad = effectiveMobile ? 5 : 6
+  const band = (R - L) / slots
+  const cx = s => L + band * (s - 0.5)
+  const yv = pts.map(q => q.r.score)
+  const y0 = Math.floor(Math.min(...yv) / 10) * 10, y1 = Math.ceil(Math.max(...yv) / 10) * 10
+  const Y = v => B - (v - y0) / (y1 - y0) * (B - T)
+  // spread the dots in each slot sideways by season so they don't stack
+  const yrs = [...new Set(pts.map(q => q.r.year))].sort((a, b) => a - b)
+  const jx = q => cx(q.pick) + ((yrs.indexOf(q.r.year) / Math.max(1, yrs.length - 1)) - 0.5) * band * 0.55
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length
+  const slotAvg = Array.from({ length: slots }, (_, i) => {
+    const v = pts.filter(q => q.pick === i + 1).map(q => q.r.score)
+    return v.length ? { slot: i + 1, avg: mean(v), n: v.length } : null
+  }).filter(Boolean)
+  // least-squares trend and correlation over every pick
+  const xs = pts.map(q => q.pick), ys = pts.map(q => q.r.score)
+  const mx = mean(xs), my = mean(ys)
+  const sxy = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0)
+  const sxx = xs.reduce((s, x) => s + (x - mx) ** 2, 0), syy = ys.reduce((s, y) => s + (y - my) ** 2, 0)
+  const slope = sxx ? sxy / sxx : 0, corr = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0
+  const fillOf = q => (filtered ? colorOf(q.r.slug) : scoreColor(q.r.score, pal))
+  const layered = [...pts].sort((a, b) => (isOn(a) ? 1 : 0) - (isOn(b) ? 1 : 0))
+  const yt = []
+  for (let v = y0; v <= y1; v += 10) yt.push(v)
+  return (
+    <div style={{ position: 'relative' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block', overflow: 'visible' }}>
+        {yt.map(v => (
+          <g key={v}>
+            <line x1={L} x2={R} y1={Y(v)} y2={Y(v)} stroke={gridColor} strokeDasharray={v === 50 ? '4 3' : undefined} strokeWidth={v === 50 ? 1.5 : 1} />
+            <text x={L - 8} y={Y(v) + 4} textAnchor="end" fill={muted} fontSize={fs}>{v}</text>
+          </g>
+        ))}
+        {slotAvg.map(a => (
+          <g key={a.slot}>
+            <text x={cx(a.slot)} y={B + 16} textAnchor="middle" fill={muted} fontSize={fs}>1.{String(a.slot).padStart(2, '0')}</text>
+            <line x1={cx(a.slot) - band * 0.38} x2={cx(a.slot) + band * 0.38} y1={Y(a.avg)} y2={Y(a.avg)} stroke={text} strokeWidth={2.5} strokeLinecap="round" opacity={0.75} />
+          </g>
+        ))}
+        <line x1={cx(1)} x2={cx(slots)} y1={Y(my + slope * (1 - mx))} y2={Y(my + slope * (slots - mx))} stroke={muted} strokeWidth={1.5} strokeDasharray="6 4" />
+        <text x={(L + R) / 2} y={H - 6} textAnchor="middle" fill={muted} fontSize={fs}>First-round draft slot</text>
+        <text x={R} y={T + 2} textAnchor="end" fill={muted} fontSize={fs}>{`correlation r = ${corr.toFixed(2)} · ${pts.length} picks`}</text>
+        {layered.map(q => {
+          const x = jx(q), y = Y(q.r.score)
+          if (!isOn(q)) return <circle key={q.r.id} cx={x} cy={y} r={rad - 1} fill={filtered ? `rgb(${pal.mid.join(',')})` : scoreColor(q.r.score, pal)} opacity={filtered ? 0.45 : 0.18} />
+          const big = q.r.champ
+          const show = e => setHover({ q, x: e.clientX, y: e.clientY })
+          return (
+            <g key={q.r.id}>
+              <circle cx={x} cy={y} r={(big ? rad + 1 : rad) + (hover?.q.r.id === q.r.id ? 3 : 0)} fill={fillOf(q)} stroke={big ? pal.champ : surface} strokeWidth={big ? 2.5 : 2} />
+              <circle cx={x} cy={y} r={rad + 6} fill="transparent" style={{ cursor: 'pointer' }}
+                onMouseEnter={show} onMouseMove={show} onClick={show} onMouseLeave={() => setHover(null)} />
+            </g>
+          )
+        })}
+      </svg>
+      {hover && isOn(hover.q) && <TeamTip r={hover.q.r} pick={hover.q.pick} x={hover.x} y={hover.y} text={text} muted={muted} gridColor={gridColor} surface={surface} />}
     </div>
   )
 }
