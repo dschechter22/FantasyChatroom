@@ -11,7 +11,9 @@ import { buildPowerIndex } from '../../lib/powerScore'
 import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
 import PlayerPaths, { playerPaths, PATH_SORTS } from '../../components/PlayerPaths'
 import PlayerFilterBar, { usePlayerFilters, SortSelect, matchesFilters } from '../../components/PlayerFilters'
-import { weeklyRows, WeeklyHeatmap, LuckWeeks, AllPlayRace } from '../../components/WeeklyCharts'
+import { weeklyRows, WeeklyHeatmap, LuckWeeks, AllPlayRace, Streaks } from '../../components/WeeklyCharts'
+import { ComebackOdds, PlayoffPerformance, StandingsRace, StandingsSignal, ChampionDNA } from '../../components/SeasonCharts'
+import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
 
 const MANAGER_COLORS = [
@@ -47,6 +49,7 @@ const TABS = [
   ['power', 'Power Score'],
   ['managers', 'Managers'],
   ['players', 'Players'],
+  ['playoffs', 'Standings & Playoffs'],
   ['draft', 'Draft'],
   ['league', 'League Trends'],
 ]
@@ -61,6 +64,8 @@ export default function GraphsPage() {
   const [rosterEntries, setRosterEntries] = useState([])
   const [teamsMap, setTeamsMap] = useState({})
   const [draftPicks, setDraftPicks] = useState([])
+  const [allDraftPicks, setAllDraftPicks] = useState([])
+  const [playoffMatchups, setPlayoffMatchups] = useState([])
 
   // Filters
   const [selectedManagers, setSelectedManagers] = useState([])
@@ -70,6 +75,8 @@ export default function GraphsPage() {
   const playerFilter = usePlayerFilters()
   const [shareSort, setShareSort] = useState('share')
   const [pathSort, setPathSort] = useState('franchise')
+  const draftFilter = usePlayerFilters()
+  const [crushSort, setCrushSort] = useState('times')
   const [playerId, setPlayerId] = useState(null)
   const [varianceManager, setVarianceManager] = useState('all')
   const [varianceYearFrom, setVarianceYearFrom] = useState('all')
@@ -90,9 +97,13 @@ export default function GraphsPage() {
       const [{ data: teamsData }, { data: matchupsData }, { data: draftPicksData }] = await Promise.all([
         supabase.from('teams').select('*, manager:manager_id(name, slug), season:season_id(year)').eq('league_id', LEAGUE_ID),
         fetchAll(() => supabase.from('matchups').select('*, season:season_id(year), home_team:home_team_id(id, manager_id), away_team:away_team_id(id, manager_id)').eq('league_id', LEAGUE_ID).eq('is_playoff', false)),
-        supabase.from('draft_picks').select('season, manager_name, pick_in_round, round').eq('league_id', LEAGUE_ID).eq('round', 1).limit(500),
+        fetchAll(() => supabase.from('draft_picks').select('season, round, pick_in_round, overall_pick, manager_name, player_name, nfl_team, position').eq('league_id', LEAGUE_ID)),
       ])
-      setDraftPicks((draftPicksData || []).map(p => ({ ...p, season: parseInt(p.season), pick_in_round: parseInt(p.pick_in_round) })))
+      const picks = (draftPicksData || []).map(p => ({ ...p, season: parseInt(p.season), round: parseInt(p.round), pick_in_round: parseInt(p.pick_in_round), overall_pick: p.overall_pick != null ? parseInt(p.overall_pick) : null }))
+      setAllDraftPicks(picks)
+      setDraftPicks(picks.filter(p => p.round === 1))
+      supabase.from('matchups').select('week, home_score, away_score, is_playoff, home_team:home_team_id(id), away_team:away_team_id(id)').eq('league_id', LEAGUE_ID).eq('is_playoff', true).limit(1000)
+        .then(({ data }) => setPlayoffMatchups(data || []))
 
       const teams = teamsData || []
       const matchups = matchupsData || []
@@ -286,6 +297,8 @@ export default function GraphsPage() {
   // Every team-season on the all-time scale, for the three all-time charts
   const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups) : []), [teams, matchups])
   const currentYear = allYears.length ? Math.max(...allYears) : ''
+  const mgrOf = useMemo(() => draftManagerMap(allManagers), [allManagers])
+  const draftYears = useMemo(() => [...new Set(allDraftPicks.map(p => p.season))].sort((a, b) => a - b), [allDraftPicks])
   const weekly = useMemo(() => (teams.length && matchups.length ? weeklyRows(matchups, teams) : []), [teams, matchups])
   const paths = useMemo(() => (rosterEntries.length ? playerPaths(rosterEntries, teams) : []), [rosterEntries, teams])
   const playerShareRows = useMemo(
@@ -554,6 +567,11 @@ export default function GraphsPage() {
           <LuckWeeks weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
         </ChartCard>
 
+        {/* Streaks */}
+        <ChartCard t={cardTheme} title="Streaks" subtitle="The longest runs in league history, carried across seasons. Pick a streak type; hover a row for the games.">
+          <Streaks weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
         </>}
 
         {tab === 'players' && <>
@@ -596,6 +614,30 @@ export default function GraphsPage() {
 
         </>}
 
+        {tab === 'playoffs' && <>
+        <ChartCard t={cardTheme} title="Comeback Odds" subtitle="For any record after any week: how often teams in that spot made the playoffs or won it all. This season's teams are the colored dots.">
+          <ComebackOdds weeks={weekly} teams={teams} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Standings Race" subtitle="Where every team sat in the standings after each week of a season.">
+          <StandingsRace weeks={weekly} teams={teams} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="When the Standings Stop Lying" subtitle="How much a team's first N weeks tell you about how it plays the rest of the way. Click a week on the left to see every team at that point.">
+          <StandingsSignal weeks={weekly} teams={teams} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Playoff Performance" subtitle="Who raises their game in the playoffs, how each seed has done, and the biggest upsets.">
+          {playoffMatchups.length
+            ? <PlayoffPerformance playoffMatchups={playoffMatchups} weeks={weekly} teams={teams} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+            : <p style={{ fontSize: '12px', color: muted }}>Loading playoff games…</p>}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Championship DNA" subtitle="Every champion against the rest of the field on five measures, with this season's teams overlaid. Hover any dot.">
+          <ChampionDNA rows={allTimePower} teams={teams} weeks={weekly} draftPicks={draftPicks} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+        </>}
+
         {tab === 'draft' && <>
         {/* All-time power score: three views of every team-season */}
         <div style={{ marginBottom: '20px' }}>
@@ -636,6 +678,20 @@ export default function GraphsPage() {
           </ChartCard>
         )}
 
+
+        <div style={{ margin: '12px 0 28px', padding: '14px 16px', border: `1px solid ${border}`, background: cardBg }}>
+          <PlayerFilterBar f={draftFilter} managers={allManagers} years={draftYears} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter draft charts below" />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to the NFL team grid and Draft Crushes.</p>
+        </div>
+
+        <ChartCard t={cardTheme} title="Manager × NFL Team" subtitle="Which NFL teams each manager drafts from, across every round of every draft. Hover a cell for the players.">
+          <NflTeamGrid picks={allDraftPicks} f={draftFilter} mgrOf={mgrOf} managers={allManagers} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Draft Crushes" subtitle="Players the same manager drafted in more than one season."
+          filters={<SortSelect value={crushSort} onChange={setCrushSort} options={CRUSH_SORTS} text={text} border={border} cardBg={cardBg} />}>
+          <DraftCrushes picks={allDraftPicks} f={draftFilter} sort={crushSort} mgrOf={mgrOf} years={draftYears} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
         </>}
 
         {tab === 'league' && <>

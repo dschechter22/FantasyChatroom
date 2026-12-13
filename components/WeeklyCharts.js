@@ -257,3 +257,76 @@ export function AllPlayRace({ weeks, selected, colorOf, d, text, muted, border, 
     </div>
   )
 }
+
+// ---- Streaks: longest runs across a manager's whole career (regular season)
+const STREAK_TYPES = [
+  ['win', 'Win streaks', w => w.win],
+  ['loss', 'Losing streaks', w => !w.win],
+  ['hot', 'Above-average weeks', w => w.vs > 0],
+  ['cold', 'Below-average weeks', w => w.vs <= 0],
+]
+export function Streaks({ weeks, managers, colorOf, d, text, muted, border, effectiveMobile }) {
+  const { tip, box, show, hide } = useTip()
+  const [type, setType] = useState('win')
+  const [, label, test] = STREAK_TYPES.find(t => t[0] === type)
+  const latestYear = Math.max(...weeks.map(w => w.year))
+  const { top, active } = useMemo(() => {
+    const runs = [], active = []
+    managers.forEach(([slug, name]) => {
+      const games = weeks.filter(w => w.slug === slug).sort((a, b) => a.year - b.year || a.week - b.week)
+      let cur = []
+      const close = () => { if (cur.length >= 2) runs.push({ slug, name, games: cur }) }
+      games.forEach(g => { if (test(g)) cur.push(g); else { close(); cur = [] } })
+      close()
+      const last = games[games.length - 1]
+      if (last && last.year === latestYear) {
+        let n = 0
+        for (let i = games.length - 1; i >= 0 && test(games[i]); i--) n++
+        active.push({ slug, name, n })
+      }
+    })
+    runs.sort((a, b) => b.games.length - a.games.length || b.games[0].year - a.games[0].year)
+    return { top: runs.slice(0, 12), active: active.sort((a, b) => b.n - a.n) }
+  }, [weeks, managers, type, latestYear])
+  const mx = Math.max(1, ...top.map(r => r.games.length))
+  const span = r => {
+    const a = r.games[0], b = r.games[r.games.length - 1]
+    return a.year === b.year ? `${a.year} wk ${a.week}-${b.week}` : `${a.year} wk ${a.week} → ${b.year} wk ${b.week}`
+  }
+  const btn = on => ({
+    padding: '5px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
+    border: `1px solid ${border}`, background: on ? text : 'transparent', color: on ? (d ? '#1a1f2b' : '#fff') : muted,
+  })
+  return (
+    <div ref={box} style={{ position: 'relative' }}>
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '14px' }}>
+        {STREAK_TYPES.map(([k, l]) => <button key={k} onClick={() => setType(k)} style={btn(type === k)}>{l}</button>)}
+      </div>
+      {top.map((r, i) => (
+        <div key={i} style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '120px 1fr 190px', gap: effectiveMobile ? '3px' : '12px', alignItems: 'center', padding: '5px 0' }}
+          onMouseMove={e => show(e, [`${r.name}: ${r.games.length} straight`, span(r), ...r.games.slice(0, 12).map(g => `${g.year} wk ${g.week}: ${g.s.toFixed(1)}-${g.o.toFixed(1)} ${g.win ? 'W' : 'L'} (${signed(g.vs)})`), ...(r.games.length > 12 ? ['…'] : [])])}
+          onMouseLeave={hide}>
+          <div style={{ fontSize: '12px', color: text }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(r.slug), marginRight: 6 }} />{r.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '2px', flex: 1 }}>
+              {r.games.map((g, k) => <div key={k} style={{ flex: `0 0 calc(${100 / mx}% - 2px)`, height: 14, background: colorOf(r.slug), opacity: 0.85, borderRadius: k === r.games.length - 1 ? '0 4px 4px 0' : 0 }} />)}
+            </div>
+            <span style={{ fontSize: '13px', color: text, fontVariantNumeric: 'tabular-nums', minWidth: 22, textAlign: 'right' }}>{r.games.length}</span>
+          </div>
+          <div style={{ fontSize: '11px', color: muted }}>{span(r)}</div>
+        </div>
+      ))}
+      {!top.length && <p style={{ fontSize: '12px', color: muted }}>No streaks for the managers selected.</p>}
+      {active.length > 0 && (
+        <p style={{ fontSize: '11px', color: muted, marginTop: '14px', lineHeight: 1.6 }}>
+          <span style={{ letterSpacing: '0.15em', textTransform: 'uppercase', fontSize: '10px' }}>Active in {latestYear}:</span>{' '}
+          {active.filter(a => a.n > 0).map(a => `${a.name} ${a.n}`).join(' · ') || 'none'}
+        </p>
+      )}
+      <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>
+        {label} across a manager&apos;s whole career, carrying over from one season into the next. Regular-season games only. Each block is one game; hover a row for the games.
+      </p>
+      <Tip tip={tip} box={box} d={d} border={border} text={text} />
+    </div>
+  )
+}
