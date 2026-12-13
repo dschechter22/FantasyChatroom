@@ -7,6 +7,7 @@ import { buildLeagueProfiles, rankOf, seasonAvg } from '../lib/teamProfile'
 import { groupEntriesByTeam } from '../lib/rosters'
 import { seasonFeatures, findSimilar } from '../lib/similarTeams'
 import { useLayout } from '../hooks/useLayout'
+import { usePowerIndex } from '../hooks/usePowerIndex'
 import { loadEspnAvgs, normName } from '../lib/espnAvgs'
 
 const TABS = [
@@ -76,6 +77,7 @@ function loadHistory() {
  */
 export default function TeamPanel({ teamId, startTab = 'schedule' }) {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, accent } = useLayout()
+  const powerIndex = usePowerIndex()
   const router = useRouter()
   const [tab, setTab] = useState(startTab)
   const [data, setData] = useState(null)
@@ -99,9 +101,9 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
     const games = data.year === 2026 ? resolveSchedule(data.teams).games : []
     // current season: ESPN's real season PPG (every game played, even before he joined this team)
     const avgFor = data.year === 2026 ? (e, nextWeek) => espn[normName(e.player?.name)]?.avg ?? seasonAvg(e, nextWeek) : undefined
-    const all = buildLeagueProfiles({ teams: data.teams, matchups: data.matchups, entries: data.entries, games, avgFor })
+    const all = buildLeagueProfiles({ teams: data.teams, matchups: data.matchups, entries: data.entries, games, avgFor, powerScale: powerIndex?.scale })
     return { profiles: all, profile: all.find(p => p.id === teamId) }
-  }, [data, teamId, espn])
+  }, [data, teamId, espn, powerIndex])
 
   // ── similar historical teams (loaded the first time the tab is opened) ──
   const [hist, setHist] = useState(null)
@@ -118,7 +120,7 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
     const players = es => es.filter(e => e.player?.position).map(e => ({ pos: e.player.position, ppg: (data.year === 2026 ? espn[normName(e.player.name)]?.avg : null) ?? seasonAvg(e, profile.nextWeek) ?? 0 }))
     // this team, measured the same way as every historical team: through `week` games
     const currentRosters = new Map(Object.entries(groupEntriesByTeam(data.entries)).map(([id, es]) => [id, players(es)]))
-    const target = seasonFeatures({ teams: data.teams, matchups: data.matchups, rosters: currentRosters, week }).get(teamId)
+    const target = seasonFeatures({ teams: data.teams, matchups: data.matchups, rosters: currentRosters, week, powerScale: powerIndex?.scale }).get(teamId)
     if (!target) return { empty: true }
 
     const rostersByTeam = new Map()
@@ -134,13 +136,13 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
     const pool = []
     Object.keys(teamsByYear).forEach(year => {
       if (Number(year) === data.year) return
-      const feats = seasonFeatures({ teams: teamsByYear[year], matchups: matchupsByYear[year] || [], rosters: rostersByTeam, week })
+      const feats = seasonFeatures({ teams: teamsByYear[year], matchups: matchupsByYear[year] || [], rosters: rostersByTeam, week, powerScale: powerIndex?.scale })
       feats.forEach((f, id) => pool.push({ id, vector: f.vector, meta: f.meta }))
     })
     if (!pool.length) return { empty: true, week }
     const results = findSimilar({ target, pool, limit: 10 }).map(r => ({ ...r, team: byId.get(r.id) }))
     return { week, pool: pool.length, target: target.meta, results }
-  }, [hist, profile, data, teamId])
+  }, [hist, profile, data, teamId, powerIndex])
 
   const hStyle = (align = 'left') => ({ padding: '8px 12px', fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: muted, textAlign: align, borderBottom: `1px solid ${border}`, fontWeight: '500', whiteSpace: 'nowrap' })
   const cStyle = (align = 'left') => ({ padding: '10px 12px', fontSize: '13px', textAlign: align, borderBottom: `1px solid ${border}`, color: text, whiteSpace: 'nowrap' })

@@ -5,6 +5,7 @@ import { FPTS_STATIC } from '../../lib/fptsStatic'
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 export const dynamic = 'force-dynamic'
 
 const POS_COLORS = { QB: '#4285F4', RB: '#34A853', WR: '#FBBC04', TE: '#EA4335', K: '#46BDC6', 'D/ST': '#888888' }
@@ -86,6 +87,7 @@ const normName = (s) => (s || '')
 
 export default function DraftsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue } = useLayout()
+  const powerIndex = usePowerIndex()
   const [tab, setTab] = useState('by-year')
   const [expanded, setExpanded] = useState(null) // { manager, year }
   const [intelExpanded, setIntelExpanded] = useState(null) // { mgr, yr } for draft intel tab
@@ -326,22 +328,14 @@ export default function DraftsPage() {
       }
     })
 
-    // Power score relative to year peers
-    const byYear = {}
-    Object.entries(raw).forEach(([k, v]) => { if (!byYear[v._yr]) byYear[v._yr] = []; byYear[v._yr].push({ k, v }) })
-    Object.values(byYear).forEach(entries => {
-      const vals = entries.map(e => e.v)
-      const mxW = Math.max(...vals.map(v => v.winPct)) || 1
-      const mxA = Math.max(...vals.map(v => v.avgPF)) || 1
-      const mxP = Math.max(...vals.map(v => v.allPlayWinPct)) || 1
-      const mxM = Math.max(...vals.map(v => v.medianScore)) || 1
-      entries.forEach(({ k, v }) => {
-        raw[k].powerScore = parseFloat(((v.winPct / mxW * 100 * 2) + (v.avgPF / mxA * 100 * 4) + (v.allPlayWinPct / mxP * 100 * 2) + (v.medianScore / mxM * 100 * 2)) / 10)
-      })
+    // Power score on the league's all-time scale (lib/powerScore.js)
+    teamSeasons.forEach(t => {
+      const k = `${(t.manager?.name || '').toLowerCase().trim()}_${t.season?.year}`
+      if (raw[k]) raw[k].powerScore = powerIndex?.byTeam[t.id] ?? null
     })
 
     return raw
-  }, [teamSeasons, seasonMatchups])
+  }, [teamSeasons, seasonMatchups, powerIndex])
 
   // Board data for selected year
   const picks = useMemo(() => allPicks.filter(p => p.season === selectedYear), [allPicks, selectedYear])

@@ -12,6 +12,8 @@ import TeamPanel from '../../components/TeamPanel'
 import { sortStandings } from '../../lib/tiebreak'
 import { clinchPicture } from '../../lib/clinch'
 import { loadEspnAvgs, normName } from '../../lib/espnAvgs'
+import { powerScores } from '../../lib/powerScore'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 export const dynamic = 'force-dynamic'
 
 const SEASON = '2026-27'
@@ -48,6 +50,7 @@ const actualStatsFor = (e, beforeWeek = Infinity) => {
 
 export default function CurrentSeasonPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue, accent } = useLayout()
+  const powerIndex = usePowerIndex()
 
   // ── shared data ──
   // `matchups` is games that have actually been played (every stat below counts
@@ -354,16 +357,14 @@ export default function CurrentSeasonPage() {
   ))
   const sosTable = useSortableTable(rows, { defaultKey: 'sosAll', defaultDir: 'desc', filterKeys: ['name', 'teamName'] })
 
-  const maxWin = Math.max(...rows.map(r => r.winPct)) || 1
-  const maxAvg = Math.max(...rows.map(r => r.avgScore)) || 1
-  const maxMed = Math.max(...rows.map(r => r.medScore)) || 1
-  const maxAp = Math.max(...rows.map(r => r.allPlayWinPct)) || 1
-
-  const ranked = rows.map(r => ({
+  // Power score on the league's all-time scale (lib/powerScore.js)
+  const powerOf = r => ({ avg: r.avgScore, median: r.medScore, allPlay: r.allPlayWinPct, games: r.scores.length })
+  const rowPower = powerScores(rows, powerIndex?.scale, powerOf)
+  const ranked = rows.map((r, i) => ({
     ...r,
-    powerScore: parseFloat(((r.winPct / maxWin * 100 * 2) + (r.avgScore / maxAvg * 100 * 4) + (r.allPlayWinPct / maxAp * 100 * 2) + (r.medScore / maxMed * 100 * 2)) / 10),
+    powerScore: rowPower[i],
     diff: parseFloat((r.pf - r.pa).toFixed(2)),
-  })).sort((a, b) => b.powerScore - a.powerScore)
+  })).sort((a, b) => (b.powerScore ?? -Infinity) - (a.powerScore ?? -Infinity))
 
   const powerTable = useSortableTable(ranked, { defaultKey: 'powerScore', defaultDir: 'desc', filterKeys: ['name', 'teamName'] })
 
@@ -394,7 +395,7 @@ export default function CurrentSeasonPage() {
     const avgAp = rows.reduce((s, r) => s + r.allPlayWinPct, 0) / rows.length
     const avgLuck = rows.reduce((s, r) => s + r.luckRaw, 0) / rows.length
     const powerByName = Object.fromEntries(ranked.map(r => [r.name, r.powerScore]))
-    const powers = Object.values(powerByName)
+    const powers = Object.values(powerByName).filter(v => v != null)
     const maxPower = Math.max(...powers)
     const minPower = Math.min(...powers)
     return rows.map(r => {
@@ -437,11 +438,10 @@ export default function CurrentSeasonPage() {
       const games = wins + losses, winPct = games > 0 ? wins / games : 0
       const avgScore = scores.length > 0 ? pf / scores.length : 0, med = median(scores)
       const allPlayWinPct = prevWeeks.length > 0 ? allPlaySum / prevWeeks.length : 0
-      return { name, winPct, avgScore, medScore: med, allPlayWinPct }
+      return { name, winPct, avgScore, medScore: med, allPlayWinPct, scores }
     })
-    const pm = Math.max(...prevRows.map(r => r.winPct)) || 1, pa2 = Math.max(...prevRows.map(r => r.avgScore)) || 1
-    const pm2 = Math.max(...prevRows.map(r => r.medScore)) || 1, pa3 = Math.max(...prevRows.map(r => r.allPlayWinPct)) || 1
-    return prevRows.map(r => ({ name: r.name, powerScore: ((r.winPct / pm * 100 * 2) + (r.avgScore / pa2 * 100 * 4) + (r.allPlayWinPct / pa3 * 100 * 2) + (r.medScore / pm2 * 100 * 2)) / 10 })).sort((a, b) => b.powerScore - a.powerScore)
+    const prevPower = powerScores(prevRows, powerIndex?.scale, powerOf)
+    return prevRows.map((r, i) => ({ name: r.name, powerScore: prevPower[i] })).sort((a, b) => (b.powerScore ?? -Infinity) - (a.powerScore ?? -Infinity))
   })()
 
   // ── superlatives ──
@@ -538,11 +538,10 @@ export default function CurrentSeasonPage() {
       const games = wins + losses, winPct = games > 0 ? wins / games : 0
       const avgScore = scores.length > 0 ? pf / scores.length : 0, med = median(scores)
       const allPlayWinPct = priorWeeks.length > 0 ? allPlaySum / priorWeeks.length : 0
-      return { id, name, wins, losses, pf, pa, winPct, avgScore, medScore: med, allPlayWinPct, allPlaySum }
+      return { id, name, wins, losses, pf, pa, winPct, avgScore, medScore: med, allPlayWinPct, allPlaySum, scores }
     })
-    const mxW = Math.max(...wkRows.map(r => r.winPct)) || 1, mxA = Math.max(...wkRows.map(r => r.avgScore)) || 1
-    const mxM = Math.max(...wkRows.map(r => r.medScore)) || 1, mxAp = Math.max(...wkRows.map(r => r.allPlayWinPct)) || 1
-    const wkRanked = wkRows.map(r => ({ ...r, powerScore: parseFloat(((r.winPct / mxW * 100 * 2) + (r.avgScore / mxA * 100 * 4) + (r.allPlayWinPct / mxAp * 100 * 2) + (r.medScore / mxM * 100 * 2)) / 10) })).sort((a, b) => b.powerScore - a.powerScore)
+    const wkPower = powerScores(wkRows, powerIndex?.scale, powerOf)
+    const wkRanked = wkRows.map((r, i) => ({ ...r, powerScore: wkPower[i] })).sort((a, b) => (b.powerScore ?? -Infinity) - (a.powerScore ?? -Infinity))
     const wkStandings = sortStandings(wkRows, priorGames)
     const wkLj = [...wkRows].sort((a, b) => b.allPlayWinPct - a.allPlayWinPct)
 
@@ -575,7 +574,7 @@ export default function CurrentSeasonPage() {
     wkStandings.forEach((r, i) => { lines.push(`  ${ordinal(i + 1).padEnd(4)} ${r.name.padEnd(12)} ${r.wins}-${r.losses}  (${r.pf.toFixed(1)} PF)`) })
     lines.push('')
     lines.push('⚡ POWER RANKINGS')
-    wkRanked.forEach((r, i) => { lines.push(`  ${ordinal(i + 1).padEnd(4)} ${r.name.padEnd(12)} ${r.wins}-${r.losses}  PWR: ${r.powerScore.toFixed(1)}`) })
+    wkRanked.forEach((r, i) => { lines.push(`  ${ordinal(i + 1).padEnd(4)} ${r.name.padEnd(12)} ${r.wins}-${r.losses}  PWR: ${r.powerScore?.toFixed(1) ?? '—'}`) })
     lines.push('')
     lines.push('🎯 LJ INDEX (ALL-PLAY WIN%)')
     wkLj.forEach((r, i) => { lines.push(`  ${ordinal(i + 1).padEnd(4)} ${r.name.padEnd(12)} ${(r.allPlayWinPct * 100).toFixed(1)}%  (${r.allPlaySum.toFixed(1)} all-play W)`) })
@@ -1039,7 +1038,7 @@ export default function CurrentSeasonPage() {
                         )}
                         {!effectiveMobile && <td style={cStyle('right')}>{r.startPct != null ? `${r.startPct}%` : '—'}</td>}
                         {!effectiveMobile && <td style={cStyle('right')}>{sosCell(r, 'sosAll')}</td>}
-                        <td style={{ ...cStyle('right'), fontWeight: '600' }}>{r.powerScore.toFixed(1)}</td>
+                        <td style={{ ...cStyle('right'), fontWeight: '600' }}>{r.powerScore != null ? r.powerScore.toFixed(1) : '—'}</td>
                         {!effectiveMobile && (
                           <td style={{ ...cStyle('right'), color: move > 0 ? green : move < 0 ? red : muted, fontWeight: '500' }}>
                             {prev < 0 ? '—' : move > 0 ? `▲${move}` : move < 0 ? `▼${Math.abs(move)}` : '—'}

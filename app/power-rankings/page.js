@@ -6,9 +6,12 @@ import { useLayout } from '../../hooks/useLayout'
 import { lineupEfficiency, isPlayed } from '../../lib/predictions'
 import { weekEntries, latestRosterWeek } from '../../lib/rosters'
 import { useSortableTable } from '../../hooks/useSortableTable'
+import { powerScores } from '../../lib/powerScore'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 
 export default function PowerRankingsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue } = useLayout()
+  const powerIndex = usePowerIndex()
 
   const [seasons, setSeasons] = useState([])
   const [selectedYear, setSelectedYear] = useState(2025)
@@ -140,31 +143,20 @@ export default function PowerRankingsPage() {
       const medianScore = median(scores)
       const allPlayWinPct = weeksIncluded.length > 0 ? allPlaySum / weeksIncluded.length : 0
       const luck = parseFloat((wins - allPlaySum).toFixed(2))
-      return { t, wins, losses, pf: parseFloat(pf.toFixed(2)), pa: parseFloat(pa.toFixed(2)), winPct, avgScore, medianScore, allPlayWinPct, luck, startPct: startPct(t.id), _allPlaySum: allPlaySum }
+      return { t, wins, losses, pf: parseFloat(pf.toFixed(2)), pa: parseFloat(pa.toFixed(2)), winPct, avgScore, medianScore, allPlayWinPct, luck, startPct: startPct(t.id), _allPlaySum: allPlaySum, games: scores.length }
     })
 
-    // Normalize power score within this week's snapshot
-    const maxWin = Math.max(...rows.map(r => r.winPct))
-    const maxAvg = Math.max(...rows.map(r => r.avgScore))
-    const maxMed = Math.max(...rows.map(r => r.medianScore))
-    const maxAp = Math.max(...rows.map(r => r.allPlayWinPct))
-
-    return rows.map(r => {
-      const powerScore = parseFloat((
-        (r.winPct / (maxWin || 1) * 100 * 2) +
-        (r.avgScore / (maxAvg || 1) * 100 * 4) +
-        (r.allPlayWinPct / (maxAp || 1) * 100 * 2) +
-        (r.medianScore / (maxMed || 1) * 100 * 2)
-      ) / 10).toFixed(2)
-      return { ...r, powerScore: parseFloat(powerScore) }
-    }).sort((a, b) => b.powerScore - a.powerScore)
+    // Power score through this week, on the league's all-time scale (lib/powerScore.js)
+    const power = powerScores(rows, powerIndex?.scale, r => ({ avg: r.avgScore, median: r.medianScore, allPlay: r.allPlayWinPct, games: r.games }))
+    return rows.map((r, i) => ({ ...r, powerScore: power[i] != null ? parseFloat(power[i].toFixed(1)) : null }))
+      .sort((a, b) => (b.powerScore ?? -Infinity) - (a.powerScore ?? -Infinity))
       .map((r, i) => ({ ...r, rank: i + 1 }))
   }
 
   const currentRankings = useMemo(() => {
     if (!selectedWeek) return []
     return calcRankingsForWeek(selectedWeek)
-  }, [selectedWeek, teams, matchups, rosterEntries])
+  }, [selectedWeek, teams, matchups, rosterEntries, powerIndex])
 
   const rankingsTable = useSortableTable(
     currentRankings.map(r => ({ ...r, managerName: r.t.manager?.name || '', teamName: r.t.team_name || '', diff: parseFloat((r.pf - r.pa).toFixed(2)) })),
@@ -176,7 +168,7 @@ export default function PowerRankingsPage() {
     const prevWeek = weeks[weeks.indexOf(selectedWeek) - 1]
     if (!prevWeek) return []
     return calcRankingsForWeek(prevWeek)
-  }, [selectedWeek, weeks, teams, matchups, rosterEntries])
+  }, [selectedWeek, weeks, teams, matchups, rosterEntries, powerIndex])
 
   // Build delta maps from prev week
   const prevRankMap = useMemo(() => {
@@ -193,8 +185,8 @@ export default function PowerRankingsPage() {
 
   const deltaScore = (teamId, currentScore) => {
     const prev = prevRankMap[teamId]
-    if (!prev) return null
-    return parseFloat((currentScore - prev.powerScore).toFixed(2))
+    if (!prev || prev.powerScore == null || currentScore == null) return null
+    return parseFloat((currentScore - prev.powerScore).toFixed(1))
   }
 
   const DeltaBadge = ({ val, isRank }) => {
@@ -245,7 +237,7 @@ export default function PowerRankingsPage() {
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '18px', fontWeight: '600', color: text }}>{r.powerScore}</div>
+            <div style={{ fontSize: '18px', fontWeight: '600', color: text }}>{r.powerScore ?? '—'}</div>
             <DeltaBadge val={dScore} />
           </div>
         </div>
@@ -343,7 +335,7 @@ export default function PowerRankingsPage() {
                         </td>
                         <td style={cStyle()}>{r.startPct != null ? `${r.startPct}%` : '—'}</td>
                         <td style={{ ...cStyle(), fontWeight: '600', color: r.rank === 1 ? gold : text }}>
-                          {r.powerScore}
+                          {r.powerScore ?? '—'}
                         </td>
                         <td style={cStyle()}>
                           <DeltaBadge val={dScore} />
@@ -364,7 +356,7 @@ export default function PowerRankingsPage() {
         {/* Footer note */}
         {currentRankings.length > 0 && (
           <p style={{ color: muted, fontSize: '11px', marginTop: '24px', lineHeight: 1.6 }}>
-            Power Score = cumulative Win%, Avg PPG, All-Play Win%, and Median Score through Week {selectedWeek}, normalized within the season.
+            Power Score = PPG and median score relative to the league that season, plus All-Play Win%, through Week {selectedWeek}, adjusted for season length and placed on the all-time scale (50 = average team-season in league history, every 15 points = one standard deviation). Win % is not part of it; see the Stats page.
             Luck = actual wins minus expected wins based on all-play performance.
             Correct Start % = the average, across weeks with per-player stats on file, of the points a team's real starters scored versus what its best possible lineup would have scored — informational only, it does not feed into Power Score.
             Δ columns reflect change from Week {weeks[weeks.indexOf(selectedWeek) - 1] ?? '—'}.

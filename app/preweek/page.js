@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 import {
   isPlayed, buildRatings, makeLine, leagueBaseline,
   projectedStarterPoints, projectedWeekScore, fmtOdds, fmtSpread,
@@ -22,6 +23,7 @@ const seasonLabel = year => `${year}-${String(year + 1).slice(2)}`
 
 export default function PreweekPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue } = useLayout()
+  const powerIndex = usePowerIndex()
 
   const [mounted, setMounted] = useState(false)
   const [seasons, setSeasons] = useState([])
@@ -124,8 +126,8 @@ export default function PreweekPage() {
   )
 
   const ratings = useMemo(
-    () => (teams.length ? buildRatings({ teams, matchups, throughWeek: week - 1, rosterProj, weeklyProj, baseline }) : null),
-    [teams, matchups, week, rosterProj, weeklyProj, baseline],
+    () => (teams.length ? buildRatings({ teams, matchups, throughWeek: week - 1, rosterProj, weeklyProj, baseline, powerScale: powerIndex?.scale }) : null),
+    [teams, matchups, week, rosterProj, weeklyProj, baseline, powerIndex],
   )
 
   const hasSignal = !!ratings && ratings.rows.some(r => r.rating > 0)

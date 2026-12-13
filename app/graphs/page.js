@@ -7,6 +7,7 @@ import {
 } from 'recharts'
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
+import { buildPowerIndex } from '../../lib/powerScore'
 
 const MANAGER_COLORS = [
   '#4285F4', '#34A853', '#FBBC04', '#EA4335', '#46BDC6',
@@ -214,68 +215,14 @@ export default function GraphsPage() {
   }, [matchups, teamsMap, allYears])
 
   const managerPowerScore = useMemo(() => {
-    // Compute power score per team per year
-    const matchupsByYear = {}
-    matchups.forEach(m => {
-      const yr = m.season?.year
-      if (!yr) return
-      if (!matchupsByYear[yr]) matchupsByYear[yr] = []
-      matchupsByYear[yr].push(m)
-    })
-
-    const byYear = {}
+    // Power score per team per year, on the league's all-time scale (lib/powerScore.js)
+    const { byTeam } = buildPowerIndex(matchups, teams)
+    const result = {}
     teams.forEach(t => {
       const yr = t.season?.year
       const slug = t.manager?.slug
-      if (!yr || !slug) return
-      const seasonMatchups = matchupsByYear[yr] || []
-      const weeks = [...new Set(seasonMatchups.map(m => m.week))].sort((a, b) => a - b)
-      const myScores = []
-      seasonMatchups.forEach(m => {
-        if (m.home_team?.manager_id === t.manager_id) myScores.push({ week: m.week, score: m.home_score })
-        else if (m.away_team?.manager_id === t.manager_id) myScores.push({ week: m.week, score: m.away_score })
-      })
-      if (myScores.length === 0) return
-      let allPlayTotal = 0
-      weeks.forEach(week => {
-        const weekGames = seasonMatchups.filter(m => m.week === week)
-        const allScores = []
-        weekGames.forEach(m => {
-          allScores.push({ managerId: m.home_team?.manager_id, score: m.home_score })
-          allScores.push({ managerId: m.away_team?.manager_id, score: m.away_score })
-        })
-        const myWeekScore = myScores.find(s => s.week === week)?.score
-        if (myWeekScore === undefined || allScores.length < 2) return
-        const wins = allScores.filter(o => o.managerId !== t.manager_id && myWeekScore > o.score).length
-        allPlayTotal += wins / (allScores.length - 1)
-      })
-      const scores = myScores.map(s => s.score)
-      const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length
-      const sorted = [...scores].sort((a, b) => a - b)
-      const mid = Math.floor(sorted.length / 2)
-      const medianScore = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-      const winPct = (t.wins + t.losses) > 0 ? t.wins / (t.wins + t.losses) : 0
-      const allPlayWinPct = weeks.length > 0 ? allPlayTotal / weeks.length : 0
-      if (!byYear[yr]) byYear[yr] = { _raw: {} }
-      byYear[yr]._raw[slug] = { winPct, avgScore, medianScore, allPlayWinPct }
-    })
-
-    // Normalize per year
-    const result = {}
-    allYears.forEach(yr => {
-      const raw = byYear[yr]?._raw || {}
-      const slugs = Object.keys(raw)
-      if (slugs.length === 0) return
-      const maxWin = Math.max(...slugs.map(s => raw[s].winPct))
-      const maxAvg = Math.max(...slugs.map(s => raw[s].avgScore))
-      const maxMed = Math.max(...slugs.map(s => raw[s].medianScore))
-      const maxAp = Math.max(...slugs.map(s => raw[s].allPlayWinPct))
-      if (!result[yr]) result[yr] = { year: yr }
-      slugs.forEach(slug => {
-        const s = raw[slug]
-        const ps = ((s.winPct / (maxWin || 1) * 100 * 2) + (s.avgScore / (maxAvg || 1) * 100 * 4) + (s.allPlayWinPct / (maxAp || 1) * 100 * 2) + (s.medianScore / (maxMed || 1) * 100 * 2)) / 10
-        result[yr][slug] = parseFloat(ps.toFixed(1))
-      })
+      if (!yr || !slug || byTeam[t.id] == null) return
+      ;(result[yr] ||= { year: yr })[slug] = parseFloat(byTeam[t.id].toFixed(1))
     })
     return allYears.map(yr => result[yr] || { year: yr })
   }, [teams, matchups, allYears])
@@ -530,12 +477,12 @@ export default function GraphsPage() {
         </ChartCard>
 
         {/* Chart 5: Power Score */}
-        <ChartCard title="Power Score by Manager Over Time" subtitle="Season strength metric — normalized within each year (top = 100)">
+        <ChartCard title="Power Score by Manager Over Time" subtitle="Season dominance vs. that year's league, on one all-time scale (50 = average team-season)">
           <ResponsiveContainer width="100%" height={chartHeight}>
             <LineChart data={managerPowerScore} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
-              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[0, 100]} />
+              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[dataMin => Math.min(0, Math.floor(dataMin / 10) * 10), dataMax => Math.max(100, Math.ceil(dataMax / 10) * 10)]} />
               <Tooltip contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (

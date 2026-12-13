@@ -137,21 +137,33 @@ export default function StatsPage() {
         <Section title="Power Score" color={gold}>
           <Metric
             name="Power Score"
-            tagline="Normalized season strength metric"
-            formula={`PowerScore = (
-  (WinPct      / max_WinPct      × 100 × 2) +
-  (AvgScore    / max_AvgScore    × 100 × 4) +
-  (AllPlayWin% / max_AllPlayWin% × 100 × 2) +
-  (MedianScore / max_MedianScore × 100 × 2)
-) / 10`}
+            tagline="How dominant a team was over its regular season, on one all-time scale"
+            formula={`Step 1. Compare each team to its own league that season
+  PPG_rel    = team PPG    / league average PPG
+  Median_rel = team median / league average median
+  AllPlay    = all-play win %
+
+Step 2. Season-length adjustment (n = games played)
+  keep       = n / (n + 16)
+  PPG_adj    = 1   + (PPG_rel    - 1)   × keep
+  Median_adj = 1   + (Median_rel - 1)   × keep
+  AllPlay_adj = 0.5 + (AllPlay   - 0.5) × keep
+
+Step 3. Weighted score
+  Raw = ( PPG_adj     / best_PPG_adj     × 100 × 4
+        + Median_adj  / best_Median_adj  × 100 × 2
+        + AllPlay_adj / best_AllPlay_adj × 100 × 2 ) / 8
+
+Step 4. All-time scale
+  PowerScore = 50 + 15 × (Raw - average Raw) / SD of Raw`}
             inputs={[
-              ['WinPct', 'Regular season wins divided by total games played'],
-              ['AvgScore', 'Average points scored per regular season game'],
-              ['AllPlayWin%', 'Average weekly all-play win rate (see below) over the full season'],
-              ['MedianScore', 'Median of all regular season scores'],
-              ['/ max_X', 'Each component is normalized against the best value in the league that season'],
+              ['PPG / median vs league', 'Points per game and median score divided by that season\'s league average, so a high-scoring year and a low-scoring year compare fairly'],
+              ['All-play win %', 'Share of the rest of the league a team outscored each week, averaged over the season (see below)'],
+              ['16 games', 'Each stat is pulled toward league average as if the team had also played 16 average games. Measured from league history: weekly scores swing about 20% while real team-to-team differences are about 5%. A 10-game season keeps 38% of its edge, a 14-game season 47%'],
+              ['best_X', 'The best adjusted value of that stat by any team-season in league history'],
+              ['average / SD of Raw', 'Average and standard deviation of Raw across every team-season in league history, the current season included'],
             ]}
-            notes="All four components are normalized within the season so the top team always scores 100. The top team in any season has a Power Score of 100. AvgScore is weighted 4x because it best captures raw team quality independent of schedule luck. The result is a number between 0 and 100."
+            notes="Win % is not part of Power Score: who you happened to play is luck, and all-play already measures how often a team would have won. 50 is an average team-season in league history and every 15 points is one standard deviation, so about two in three seasons land between 35 and 65 and only a handful ever clear 80. There is no ceiling or floor, and no single great or awful season sets the scale for everyone else. A score within a season compares directly with any other season. Mid-season and week-by-week scores use the same scale, with the adjustment pulling short samples harder toward average."
           />
         </Section>
 

@@ -4,18 +4,19 @@ import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import { useRouter } from 'next/navigation'
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 
 const SKILL_POSITIONS = ['QB', 'RB', 'WR', 'TE']
 const POS_COLORS = { QB: '#4285F4', RB: '#34A853', WR: '#FBBC04', TE: '#EA4335' }
 
 export default function ManagersPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue } = useLayout()
+  const powerIndex = usePowerIndex()
   const router = useRouter()
 
   const [managers, setManagers] = useState([])
   const [teams, setTeams] = useState([])
   const [seasons, setSeasons] = useState([])
-  const [matchups, setMatchups] = useState([])
   const [rosterEntries, setRosterEntries] = useState([])
   const [selectedManager, setSelectedManager] = useState(null)
   const [activeTab, setActiveTab] = useState({}) // manager id -> tab
@@ -30,11 +31,6 @@ export default function ManagersPage() {
     supabase.from('managers').select('*').eq('league_id', LEAGUE_ID).then(({ data }) => setManagers(data || []))
     supabase.from('teams').select('*, season:season_id(year)').eq('league_id', LEAGUE_ID).then(({ data }) => setTeams(data || []))
     supabase.from('seasons').select('*, champion:champion_id(id), mol_bowl_loser:mol_bowl_loser_id(id)').eq('league_id', LEAGUE_ID).then(({ data }) => setSeasons(data || []))
-    fetchAll(() => supabase.from('matchups')
-      .select('*, home_team:home_team_id(id, manager_id), away_team:away_team_id(id, manager_id), season:season_id(year)')
-      .eq('league_id', LEAGUE_ID)
-      .eq('is_playoff', false))
-      .then(({ data }) => setMatchups(data || []))
 
     // Fetch all roster entries in batches
     const fetchEntries = async () => {
@@ -63,78 +59,13 @@ export default function ManagersPage() {
     return m
   }, [teams])
 
-  // Power scores
+  // Power score per team-season, on the league's all-time scale (lib/powerScore.js)
   const powerScores = useMemo(() => {
-    if (teams.length === 0 || matchups.length === 0) return {}
+    if (!powerIndex) return {}
     const result = {}
-    const matchupsByYear = {}
-    matchups.forEach(m => {
-      const yr = m.season?.year
-      if (!yr) return
-      if (!matchupsByYear[yr]) matchupsByYear[yr] = []
-      matchupsByYear[yr].push(m)
-    })
-    const median = (arr) => {
-      if (!arr.length) return 0
-      const s = [...arr].sort((a, b) => a - b)
-      const mid = Math.floor(s.length / 2)
-      return s.length % 2 !== 0 ? s[mid] : (s[mid - 1] + s[mid]) / 2
-    }
-    const teamsByYear = {}
-    teams.forEach(t => {
-      const yr = t.season?.year
-      if (!yr) return
-      if (!teamsByYear[yr]) teamsByYear[yr] = []
-      teamsByYear[yr].push(t)
-    })
-    Object.entries(teamsByYear).forEach(([yr, yearTeams]) => {
-      const yearMatchups = matchupsByYear[yr] || []
-      const weeks = [...new Set(yearMatchups.map(m => m.week))].sort((a, b) => a - b)
-      const teamMetrics = {}
-      yearTeams.forEach(t => { teamMetrics[t.id] = { t, scores: [], allPlaySum: 0 } })
-      yearMatchups.forEach(m => {
-        if (teamMetrics[m.home_team?.id]) teamMetrics[m.home_team.id].scores.push(m.home_score)
-        if (teamMetrics[m.away_team?.id]) teamMetrics[m.away_team.id].scores.push(m.away_score)
-      })
-      weeks.forEach(week => {
-        const weekGames = yearMatchups.filter(m => m.week === week)
-        const allScores = []
-        weekGames.forEach(m => {
-          allScores.push({ teamId: m.home_team?.id, score: m.home_score })
-          allScores.push({ teamId: m.away_team?.id, score: m.away_score })
-        })
-        const n = allScores.length
-        if (n < 2) return
-        allScores.forEach(({ teamId, score }) => {
-          if (!teamMetrics[teamId]) return
-          teamMetrics[teamId].allPlaySum += allScores.filter(o => o.teamId !== teamId && score > o.score).length / (n - 1)
-        })
-      })
-      const rows = Object.values(teamMetrics).map(({ t, scores, allPlaySum }) => {
-        const games = t.wins + t.losses
-        return {
-          t,
-          winPct: games > 0 ? t.wins / games : 0,
-          avgScore: scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : 0,
-          medianScore: median(scores),
-          allPlayWinPct: weeks.length > 0 ? allPlaySum / weeks.length : 0,
-        }
-      })
-      const maxWin = Math.max(...rows.map(r => r.winPct))
-      const maxAvg = Math.max(...rows.map(r => r.avgScore))
-      const maxMed = Math.max(...rows.map(r => r.medianScore))
-      const maxAp = Math.max(...rows.map(r => r.allPlayWinPct))
-      rows.forEach(r => {
-        result[r.t.id] = parseFloat(((
-          (r.winPct / (maxWin || 1) * 100 * 2) +
-          (r.avgScore / (maxAvg || 1) * 100 * 4) +
-          (r.allPlayWinPct / (maxAp || 1) * 100 * 2) +
-          (r.medianScore / (maxMed || 1) * 100 * 2)
-        ) / 10).toFixed(2))
-      })
-    })
+    Object.entries(powerIndex.byTeam).forEach(([id, ps]) => { if (ps != null) result[id] = parseFloat(ps.toFixed(2)) })
     return result
-  }, [teams, matchups])
+  }, [powerIndex])
 
   // Player stats per manager
   const managerPlayerStats = useMemo(() => {
@@ -202,7 +133,7 @@ export default function ManagersPage() {
       const molBowls = seasons.filter(s => s.mol_bowl_loser?.id === m.id).length
       const playoffAppearances = mTeams.filter(t => t.made_playoffs).length
       const seasonsPlayed = mTeams.length
-      const teamWithScores = mTeams.map(t => ({ ...t, ps: powerScores[t.id] ?? 0 })).filter(t => t.ps > 0)
+      const teamWithScores = mTeams.map(t => ({ ...t, ps: powerScores[t.id] })).filter(t => t.ps != null)
       const bestSeason = teamWithScores.length > 0 ? [...teamWithScores].sort((a, b) => b.ps - a.ps)[0] : null
       const worstSeason = teamWithScores.length > 0 ? [...teamWithScores].sort((a, b) => a.ps - b.ps)[0] : null
       const avgPowerScore = teamWithScores.length > 0

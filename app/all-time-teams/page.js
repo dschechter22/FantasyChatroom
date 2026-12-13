@@ -5,6 +5,7 @@ import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import RosterDrawer from '../../components/RosterDrawer'
 import { isPlayed } from '../../lib/predictions'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 
 const RESULT_OPTIONS = [
   'All', 'Champion', 'Runner Up', 'Third Place', '4th Place',
@@ -14,6 +15,7 @@ const RESULT_OPTIONS = [
 
 export default function AllTimeTeamsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold } = useLayout()
+  const powerIndex = usePowerIndex()
 
   const [teams, setTeams] = useState([])
   const [matchups, setMatchups] = useState([])
@@ -84,7 +86,7 @@ export default function AllTimeTeamsPage() {
         if (m.home_team?.manager_id === t.manager_id) myScores.push({ week: m.week, score: m.home_score })
         else if (m.away_team?.manager_id === t.manager_id) myScores.push({ week: m.week, score: m.away_score })
       })
-      if (myScores.length === 0) { result[t.id] = { powerScore: 0, luck: 0 }; return }
+      if (myScores.length === 0) { result[t.id] = { powerScore: null, luck: 0 }; return }
       let allPlayTotal = 0
       weeks.forEach(week => {
         const weekGames = seasonMatchups.filter(m => m.week === week)
@@ -108,28 +110,15 @@ export default function AllTimeTeamsPage() {
       const allPlayWinPct = weeks.length > 0 ? allPlayTotal / weeks.length : 0
       result[t.id] = { luck, winPct, avgScore, medianScore, allPlayWinPct, _needsNorm: true }
     })
-    const yearGroups = {}
+    // Power score on the league's all-time scale (lib/powerScore.js)
     teams.forEach(t => {
-      const yr = t.season?.year
-      if (!yearGroups[yr]) yearGroups[yr] = []
-      yearGroups[yr].push(t)
-    })
-    Object.entries(yearGroups).forEach(([yr, seasonTeams]) => {
-      const stats = seasonTeams.map(t => result[t.id]).filter(s => s?._needsNorm)
-      if (stats.length === 0) return
-      const maxWin = Math.max(...stats.map(s => s.winPct))
-      const maxAvg = Math.max(...stats.map(s => s.avgScore))
-      const maxMed = Math.max(...stats.map(s => s.medianScore))
-      const maxAp = Math.max(...stats.map(s => s.allPlayWinPct))
-      seasonTeams.forEach(t => {
-        const s = result[t.id]
-        if (!s?._needsNorm) return
-        const powerScore = ((s.winPct / (maxWin || 1) * 100 * 2) + (s.avgScore / (maxAvg || 1) * 100 * 4) + (s.allPlayWinPct / (maxAp || 1) * 100 * 2) + (s.medianScore / (maxMed || 1) * 100 * 2)) / 10
-        result[t.id] = { luck: s.luck, powerScore: parseFloat(powerScore.toFixed(2)), allPlayPct: parseFloat((s.allPlayWinPct * 100).toFixed(1)) }
-      })
+      const s = result[t.id]
+      if (!s?._needsNorm) return
+      const ps = powerIndex?.byTeam[t.id]
+      result[t.id] = { luck: s.luck, powerScore: ps != null ? parseFloat(ps.toFixed(2)) : null, allPlayPct: parseFloat((s.allPlayWinPct * 100).toFixed(1)) }
     })
     return result
-  }, [teams, matchups])
+  }, [teams, matchups, powerIndex])
 
   const resultColor = (result) => {
     if (!result) return muted
