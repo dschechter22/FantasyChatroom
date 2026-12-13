@@ -8,6 +8,7 @@ import {
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
+import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
 
 const MANAGER_COLORS = [
@@ -21,6 +22,31 @@ const POS_COLORS = {
   QB: '#4285F4', RB: '#34A853', WR: '#FBBC04',
   TE: '#EA4335', K: '#46BDC6', 'D/ST': '#7BAAF7'
 }
+
+function ChartCard({ t, title, subtitle, children, filters }) {
+  return (
+    <div style={{ marginBottom: '60px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+        <div>
+          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: t.muted, marginBottom: '4px' }}>{title}</p>
+          {subtitle && <p style={{ fontSize: '12px', color: t.muted }}>{subtitle}</p>}
+        </div>
+        {filters && <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>{filters}</div>}
+      </div>
+      <div style={{ background: t.chartBg, padding: t.effectiveMobile ? '16px 8px' : '24px', border: `1px solid ${t.border}` }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+const TABS = [
+  ['power', 'Power Score'],
+  ['managers', 'Managers'],
+  ['players', 'Players'],
+  ['draft', 'Draft'],
+  ['league', 'League Trends'],
+]
 
 export default function GraphsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, gold } = useLayout()
@@ -37,11 +63,22 @@ export default function GraphsPage() {
   const [selectedManagers, setSelectedManagers] = useState([])
   // separate manager filter for the three all-time power score charts
   const [powerManagers, setPowerManagers] = useState([])
+  const [tab, setTabState] = useState('power')
+  const [playerQuery, setPlayerQuery] = useState('')
+  const [playerId, setPlayerId] = useState(null)
   const [varianceManager, setVarianceManager] = useState('all')
   const [varianceYearFrom, setVarianceYearFrom] = useState('all')
   const [varianceYearTo, setVarianceYearTo] = useState('all')
 
-  useEffect(() => { setMounted(true) }, [])
+  useEffect(() => {
+    setMounted(true)
+    const h = window.location.hash.slice(1)
+    if (TABS.some(([k]) => k === h)) setTabState(h)
+  }, [])
+  const setTab = k => {
+    setTabState(k)
+    window.history.replaceState(null, '', `#${k}`)
+  }
 
   useEffect(() => {
     const load = async () => {
@@ -73,7 +110,7 @@ export default function GraphsPage() {
       while (true) {
         const { data: batch } = await supabase
           .from('roster_entries')
-          .select('player_id, fpts, avg_pts, team_id, player:player_id(position)')
+          .select('player_id, fpts, avg_pts, team_id, stats, player:player_id(name, position)')
           .eq('league_id', LEAGUE_ID)
           .range(from, from + 999)
         if (!batch || batch.length === 0) break
@@ -179,15 +216,23 @@ export default function GraphsPage() {
       const yr = team.season?.year
       const pos = e.player?.position
       if (!yr || !pos || !POSITIONS.includes(pos)) return
+      // Past seasons store a season average; the current season only has weekly
+      // actuals, so average the weeks the player scored (skips byes/inactives).
+      let avg = e.avg_pts
+      if (avg == null) {
+        const wk = Object.values(e.stats?.actual || {}).filter(v => v > 0)
+        avg = wk.length ? wk.reduce((a, b) => a + b, 0) / wk.length : null
+      }
+      if (avg == null) return
       if (!byYearPos[yr]) byYearPos[yr] = {}
       if (!byYearPos[yr][pos]) byYearPos[yr][pos] = []
-      byYearPos[yr][pos].push(e.avg_pts || 0)
+      byYearPos[yr][pos].push(avg)
     })
     return allYears.map(yr => {
       const row = { year: yr }
       POSITIONS.forEach(pos => {
         const vals = byYearPos[yr]?.[pos] || []
-        row[pos] = vals.length > 0 ? parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)) : 0
+        row[pos] = vals.length > 0 ? parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)) : null
       })
       return row
     })
@@ -235,6 +280,10 @@ export default function GraphsPage() {
   // Every team-season on the all-time scale, for the three all-time charts
   const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups) : []), [teams, matchups])
   const currentYear = allYears.length ? Math.max(...allYears) : ''
+  const playerShareRows = useMemo(
+    () => (allTimePower.length && rosterEntries.length ? playerSeasons(rosterEntries, allTimePower, matchups, currentYear) : []),
+    [allTimePower, rosterEntries, matchups, currentYear]
+  )
 
   const managerLuck = useMemo(() => {
     const matchupsByYear = {}
@@ -334,20 +383,7 @@ export default function GraphsPage() {
     color: text,
   }
 
-  const ChartCard = ({ title, subtitle, children, filters }) => (
-    <div style={{ marginBottom: '60px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '4px' }}>{title}</p>
-          {subtitle && <p style={{ fontSize: '12px', color: muted }}>{subtitle}</p>}
-        </div>
-        {filters && <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>{filters}</div>}
-      </div>
-      <div style={{ background: chartBg, padding: effectiveMobile ? '16px 8px' : '24px', border: `1px solid ${border}` }}>
-        {children}
-      </div>
-    </div>
-  )
+  const cardTheme = { muted, chartBg, effectiveMobile, border }
 
   const selectStyle = {
     background: cardBg, border: `1px solid ${border}`, color: text,
@@ -402,6 +438,19 @@ export default function GraphsPage() {
           <p style={{ color: muted, fontSize: '13px' }}>League trends across {allYears.length} seasons</p>
         </div>
 
+        <div style={{ display: 'flex', gap: effectiveMobile ? '2px' : '8px', flexWrap: 'wrap', borderBottom: `1px solid ${border}`, marginBottom: '36px' }}>
+          {TABS.map(([k, label]) => (
+            <button key={k} onClick={() => setTab(k)} style={{
+              background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
+              padding: effectiveMobile ? '8px 7px' : '10px 14px', fontSize: effectiveMobile ? '10px' : '12px',
+              letterSpacing: '0.12em', textTransform: 'uppercase',
+              color: tab === k ? text : muted,
+              borderBottom: `2px solid ${tab === k ? gold : 'transparent'}`, marginBottom: '-1px',
+            }}>{label}</button>
+          ))}
+        </div>
+
+        {tab === 'power' && <>
         {/* All-time power score: three views of every team-season */}
         <div style={{ marginBottom: '20px' }}>
           <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>
@@ -419,26 +468,147 @@ export default function GraphsPage() {
           ['swarm', 'All-Time Power Score · Every Team', `Every team-season ranked on one line; ${currentYear} teams are ringed in dark. Hover a dot for its inputs.`],
           ['drivers', 'What Drives Power Score', 'PPG vs. league average against all-play win %. Hover a dot for its score and inputs.'],
         ].map(([variant, title, subtitle]) => (
-          <ChartCard key={variant} title={title} subtitle={subtitle}>
+          <ChartCard t={cardTheme} key={variant} title={title} subtitle={subtitle}>
             <PowerLegend d={d} muted={muted} text={text} current={currentYear} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
             <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
           </ChartCard>
         ))}
 
         {/* Career arcs: one small chart per manager */}
-        <ChartCard title="Manager Career Arcs" subtitle="Each manager's power score by season, best career average first. Gray lines are everyone else; dashed line is the all-time average (50). Gold ring = champion. Hover a dot for its inputs.">
+        <ChartCard t={cardTheme} title="Manager Career Arcs" subtitle="Each manager's power score by season, best career average first. Gray lines are everyone else; dashed line is the all-time average (50). Gold ring = champion. Hover a dot for its inputs.">
           <ManagerArcs rows={allTimePower} managers={allManagers.filter(([s]) => powerManagers.includes(s))} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
         </ChartCard>
 
+        </>}
+
+        {tab === 'managers' && <>
+        {/* Charts 4/5/6: Manager trends -- shared toggle */}
+        <div style={{ marginBottom: '24px' }}>
+          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '12px' }}>Manager Filter</p>
+          <ManagerToggle />
+        </div>
+
+        {/* Chart 4: Manager PPG */}
+        <ChartCard t={cardTheme} title="PPG by Manager Over Time" subtitle="Average weekly score per season per manager">
+          <ResponsiveContainer width="100%" height={chartHeight}>
+            <LineChart data={managerPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
+              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
+              {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
+                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        {/* Chart 5: Power Score */}
+        <ChartCard t={cardTheme} title="Power Score by Manager Over Time" subtitle="Season dominance vs. that year's league, on one all-time scale (50 = average team-season)">
+          <ResponsiveContainer width="100%" height={chartHeight}>
+            <LineChart data={managerPowerScore} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
+              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[dataMin => Math.min(0, Math.floor(dataMin / 10) * 10), dataMax => Math.max(100, Math.ceil(dataMax / 10) * 10)]} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
+              {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
+                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        {/* Chart 6: Luck */}
+        <ChartCard t={cardTheme} title="Luck by Manager Over Time" subtitle="Wins above or below expectation based on all-play win rate">
+          <ResponsiveContainer width="100%" height={chartHeight}>
+            <LineChart data={managerLuck} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
+              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(val) => [val > 0 ? `+${val}` : val, 'Luck']} />
+              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
+              {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
+                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        </>}
+
+        {tab === 'players' && <>
+        {/* Player share of team scoring */}
+        <ChartCard t={cardTheme} title="Player Share of Team Scoring" subtitle="Pick a player to see how much of a team's scoring they carried each season, whose team it was, and how that team finished.">
+          {playerShareRows.length
+            ? <PlayerShare seasons={playerShareRows} teams={teams} query={playerQuery} setQuery={setPlayerQuery} playerId={playerId} setPlayerId={setPlayerId} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+            : <p style={{ fontSize: '12px', color: muted }}>Loading rosters…</p>}
+        </ChartCard>
+
+        {/* Chart 3: Position PPG */}
+        <ChartCard t={cardTheme} title="Average PPG by Position" subtitle="How scoring has shifted across positions over the years">
+          <ResponsiveContainer width="100%" height={chartHeight}>
+            <LineChart data={positionPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
+              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
+              {POSITIONS.map(pos => (
+                <Line key={pos} type="monotone" dataKey={pos} stroke={POS_COLORS[pos]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        </>}
+
+        {tab === 'draft' && <>
+        {/* All-time power score: three views of every team-season */}
+        <div style={{ marginBottom: '20px' }}>
+          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>
+            Managers · draft vs. power score chart below
+          </p>
+          <ManagerToggle selected={powerManagers} setSelected={setPowerManagers} />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '-8px' }}>
+            {powerManagers.length === allManagers.length
+              ? 'Showing every manager.'
+              : `Showing ${powerManagers.length} of ${allManagers.length} managers in their own colors. Everyone else stays as faded gray dots, so all-time ranks keep their context.`}
+          </p>
+        </div>
         {/* Does an early pick help? */}
-        <ChartCard title="Draft Slot vs. Power Score" subtitle="Each manager's first-round slot against that season's power score. Short bars are the average for each slot; the dashed line is the overall trend. Hover a dot for its inputs.">
+        <ChartCard t={cardTheme} title="Draft Slot vs. Power Score" subtitle="Each manager's first-round slot against that season's power score. Short bars are the average for each slot; the dashed line is the overall trend. Hover a dot for its inputs.">
           <PowerLegend d={d} muted={muted} text={text} current={null} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
           <DraftSlotChart rows={allTimePower} picks={draftPicks} selected={powerManagers} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
           <p style={{ fontSize: '11px', color: muted, marginTop: '10px' }}>About 9 seasons per slot, so a slot's average can swing a lot on one or two seasons. Read the overall trend more than any single slot.</p>
         </ChartCard>
 
+        {/* Chart 7: Draft slot vs final standing */}
+        {slotStandingData.length > 0 && (
+          <ChartCard t={cardTheme} title="Draft Slot → Final Standing" subtitle="Avg final place per pick slot across all seasons · lower = finished higher (1st = best)">
+            <ResponsiveContainer width="100%" height={chartHeight}>
+              <BarChart data={slotStandingData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                <XAxis dataKey="slot" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
+                <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[1, 'dataMax']} label={{ value: 'Avg place', angle: -90, position: 'insideLeft', fill: muted, fontSize: 10 }} />
+                <Tooltip contentStyle={tooltipStyle} formatter={(val, name, props) => [`${val} (${props.payload.n} seasons)`, 'Avg final place']} />
+                <Bar dataKey="avgPlace" name="Avg final place" radius={[2, 2, 0, 0]}>
+                  {slotStandingData.map((entry, i) => {
+                    const median = slotStandingData.reduce((s, d) => s + d.avgPlace, 0) / slotStandingData.length
+                    return <Cell key={i} fill={entry.avgPlace < median ? '#34A853' : '#EA4335'} />
+                  })}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        )}
+
+        </>}
+
+        {tab === 'league' && <>
         {/* Chart 1: League avg PPG */}
-        <ChartCard title="League Average PPG" subtitle="Mean score per game across all teams each season">
+        <ChartCard t={cardTheme} title="League Average PPG" subtitle="Mean score per game across all teams each season">
           <ResponsiveContainer width="100%" height={chartHeight}>
             <LineChart data={leagueAvgPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
@@ -451,7 +621,7 @@ export default function GraphsPage() {
         </ChartCard>
 
         {/* Chart 2: Score variance */}
-        <ChartCard
+        <ChartCard t={cardTheme}
           title="Score Variance (Boom or Bust)"
           subtitle="Average weekly score standard deviation per season — higher = more unpredictable"
           filters={
@@ -482,96 +652,7 @@ export default function GraphsPage() {
           </ResponsiveContainer>
         </ChartCard>
 
-        {/* Chart 3: Position PPG */}
-        <ChartCard title="Average PPG by Position" subtitle="How scoring has shifted across positions over the years">
-          <ResponsiveContainer width="100%" height={chartHeight}>
-            <LineChart data={positionPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
-              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={tooltipStyle} />
-              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
-              {POSITIONS.map(pos => (
-                <Line key={pos} type="monotone" dataKey={pos} stroke={POS_COLORS[pos]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* Charts 4/5/6: Manager trends -- shared toggle */}
-        <div style={{ marginBottom: '24px' }}>
-          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '12px' }}>Manager Filter</p>
-          <ManagerToggle />
-        </div>
-
-        {/* Chart 4: Manager PPG */}
-        <ChartCard title="PPG by Manager Over Time" subtitle="Average weekly score per season per manager">
-          <ResponsiveContainer width="100%" height={chartHeight}>
-            <LineChart data={managerPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
-              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
-              <Tooltip contentStyle={tooltipStyle} />
-              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
-              {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
-                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* Chart 5: Power Score */}
-        <ChartCard title="Power Score by Manager Over Time" subtitle="Season dominance vs. that year's league, on one all-time scale (50 = average team-season)">
-          <ResponsiveContainer width="100%" height={chartHeight}>
-            <LineChart data={managerPowerScore} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
-              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[dataMin => Math.min(0, Math.floor(dataMin / 10) * 10), dataMax => Math.max(100, Math.ceil(dataMax / 10) * 10)]} />
-              <Tooltip contentStyle={tooltipStyle} />
-              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
-              {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
-                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* Chart 6: Luck */}
-        <ChartCard title="Luck by Manager Over Time" subtitle="Wins above or below expectation based on all-play win rate">
-          <ResponsiveContainer width="100%" height={chartHeight}>
-            <LineChart data={managerLuck} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-              <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
-              <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(val) => [val > 0 ? `+${val}` : val, 'Luck']} />
-              <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
-              {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
-                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* Chart 7: Draft slot vs final standing */}
-        {slotStandingData.length > 0 && (
-          <ChartCard title="Draft Slot → Final Standing" subtitle="Avg final place per pick slot across all seasons · lower = finished higher (1st = best)">
-            <ResponsiveContainer width="100%" height={chartHeight}>
-              <BarChart data={slotStandingData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                <XAxis dataKey="slot" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
-                <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[1, 'dataMax']} label={{ value: 'Avg place', angle: -90, position: 'insideLeft', fill: muted, fontSize: 10 }} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(val, name, props) => [`${val} (${props.payload.n} seasons)`, 'Avg final place']} />
-                <Bar dataKey="avgPlace" name="Avg final place" radius={[2, 2, 0, 0]}>
-                  {slotStandingData.map((entry, i) => {
-                    const median = slotStandingData.reduce((s, d) => s + d.avgPlace, 0) / slotStandingData.length
-                    return <Cell key={i} fill={entry.avgPlace < median ? '#34A853' : '#EA4335'} />
-                  })}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartCard>
-        )}
-
+        </>}
       </div>
     </div>
   )
