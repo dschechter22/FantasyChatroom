@@ -12,7 +12,8 @@ import PowerScoreChart, { powerRows, PowerLegend } from '../../components/PowerS
 
 const MANAGER_COLORS = [
   '#4285F4', '#34A853', '#FBBC04', '#EA4335', '#46BDC6',
-  '#7BAAF7', '#a78bfa', '#f97316', '#10b981', '#f43f5e'
+  '#7BAAF7', '#a78bfa', '#f97316', '#10b981', '#f43f5e',
+  '#a16207', '#64748b',
 ]
 
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST']
@@ -34,6 +35,8 @@ export default function GraphsPage() {
 
   // Filters
   const [selectedManagers, setSelectedManagers] = useState([])
+  // separate manager filter for the three all-time power score charts
+  const [powerManagers, setPowerManagers] = useState([])
   const [varianceManager, setVarianceManager] = useState('all')
   const [varianceYearFrom, setVarianceYearFrom] = useState('all')
   const [varianceYearTo, setVarianceYearTo] = useState('all')
@@ -62,6 +65,7 @@ export default function GraphsPage() {
       // Set all managers selected by default
       const slugs = [...new Set(teams.map(t => t.manager?.slug).filter(Boolean))]
       setSelectedManagers(slugs)
+      setPowerManagers(slugs)
 
       // Fetch roster entries in batches
       let allEntries = []
@@ -351,22 +355,22 @@ export default function GraphsPage() {
     outline: 'none', cursor: 'pointer',
   }
 
-  const ManagerToggle = () => (
+  const ManagerToggle = ({ selected = selectedManagers, setSelected = setSelectedManagers }) => (
     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
       <button
-        onClick={() => setSelectedManagers(allManagers.map(([s]) => s))}
+        onClick={() => setSelected(allManagers.map(([s]) => s))}
         style={{ ...selectStyle, padding: '4px 10px', fontSize: '10px', letterSpacing: '0.1em', textTransform: 'uppercase' }}
       >All</button>
       <button
-        onClick={() => setSelectedManagers([])}
+        onClick={() => setSelected([])}
         style={{ ...selectStyle, padding: '4px 10px', fontSize: '10px', letterSpacing: '0.1em', textTransform: 'uppercase' }}
       >None</button>
       {allManagers.map(([slug, name]) => {
-        const active = selectedManagers.includes(slug)
+        const active = selected.includes(slug)
         return (
           <button
             key={slug}
-            onClick={() => setSelectedManagers(prev =>
+            onClick={() => setSelected(prev =>
               prev.includes(slug) ? prev.filter(s => s !== slug) : [...prev, slug]
             )}
             style={{
@@ -399,14 +403,25 @@ export default function GraphsPage() {
         </div>
 
         {/* All-time power score: three views of every team-season */}
+        <div style={{ marginBottom: '20px' }}>
+          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>
+            Managers · all-time power charts
+          </p>
+          <ManagerToggle selected={powerManagers} setSelected={setPowerManagers} />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '-8px' }}>
+            {powerManagers.length === allManagers.length
+              ? 'Showing every manager.'
+              : `Showing ${powerManagers.length} of ${allManagers.length} managers in their own colors. Everyone else stays as faded gray dots, so all-time ranks keep their context.`}
+          </p>
+        </div>
         {[
           ['season', 'All-Time Power Score · Season by Season', 'Every team-season on one all-time scale (50 = average team-season, 15 points = one standard deviation). One row per season. Hover a dot for its inputs.'],
           ['swarm', 'All-Time Power Score · Every Team', `Every team-season ranked on one line; ${currentYear} teams are ringed in dark. Hover a dot for its inputs.`],
           ['drivers', 'What Drives Power Score', 'PPG vs. league average against all-play win %. Hover a dot for its score and inputs.'],
         ].map(([variant, title, subtitle]) => (
           <ChartCard key={variant} title={title} subtitle={subtitle}>
-            <PowerLegend d={d} muted={muted} text={text} current={currentYear} />
-            <PowerScoreChart variant={variant} rows={allTimePower} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+            <PowerLegend d={d} muted={muted} text={text} current={currentYear} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
+            <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
           </ChartCard>
         ))}
 

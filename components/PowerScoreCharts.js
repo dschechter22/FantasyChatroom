@@ -16,7 +16,7 @@ export function powerRows(teams, matchups) {
     if (!t?.season?.year) return null
     const inProgress = t.season.year === currentYear && t.final_standing == null
     return {
-      id, name: t.manager?.name || t.team_name || '?', year: t.season.year,
+      id, name: t.manager?.name || t.team_name || '?', slug: t.manager?.slug, year: t.season.year,
       w: t.wins, l: t.losses, result: t.playoff_result || (inProgress ? 'In progress' : ''),
       current: t.season.year === currentYear, champ: t.playoff_result === 'Champion',
       score: x.score, rank: x.rank, of: x.of, games: x.games,
@@ -44,33 +44,47 @@ const scoreColor = (score, pal) => {
 const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
 const LO = 10, HI = 95
 
-export function PowerLegend({ d, muted, text, current }) {
+export function PowerLegend({ d, muted, text, current, managers }) {
   const pal = palette(d)
   const g = (a, b) => `linear-gradient(90deg, ${a}, ${b})`
   const c = arr => `rgb(${arr.join(',')})`
   const ring = color => ({ width: 10, height: 10, borderRadius: '50%', display: 'inline-block', background: c(pal.mid), boxShadow: `0 0 0 2.5px ${color}` })
   return (
     <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'center', fontSize: '11px', color: muted, marginBottom: '10px' }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+      {managers ? managers.map(([name, color]) => (
+        <span key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <i style={{ width: 10, height: 10, borderRadius: '50%', display: 'inline-block', background: color }} />{name}
+        </span>
+      )) : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
         Score 15 <i style={{ width: 60, height: 8, borderRadius: 4, display: 'inline-block', background: g(c(pal.lo), c(pal.mid)) }} /> 50
         <i style={{ width: 60, height: 8, borderRadius: 4, display: 'inline-block', background: g(c(pal.mid), c(pal.hi)) }} /> 85
-      </span>
+      </span>}
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><i style={ring(pal.champ)} />Champion</span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><i style={ring(text)} />{current} team</span>
     </div>
   )
 }
 
-export default function PowerScoreChart({ variant, rows, d, effectiveMobile, text, muted, gridColor, surface }) {
+export default function PowerScoreChart({ variant, rows, selected, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
   const [hover, setHover] = useState(null)
   if (!rows?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
   const pal = palette(d)
+  // Manager filter: teams outside it stay as faded dots without hover or labels,
+  // so a selected team's all-time placement keeps its context.
+  const pick = selected ? new Set(selected) : null
+  const isOn = r => !pick || pick.has(r.slug)
+  // Filtered to some managers: their dots take the manager's own color (the
+  // filter button's) and everyone else fades to gray. All managers: score colors.
+  const filtered = !!pick && rows.some(r => !pick.has(r.slug))
+  const fillOf = r => (filtered && colorOf ? colorOf(r.slug) : scoreColor(r.score, pal))
   const W = effectiveMobile ? 420 : 940
   const fs = effectiveMobile ? 12 : 11
   const rad = effectiveMobile ? 5 : 6
   const ringOf = r => (r.champ ? pal.champ : r.current ? text : surface)
   // champions and the current season draw last, on top
-  const layered = [...rows].sort((a, b) => (a.champ || a.current ? 1 : 0) - (b.champ || b.current ? 1 : 0))
+  const shown = rows.filter(isOn)
+  const rank = r => (isOn(r) ? 2 : 0) + (r.champ || r.current ? 1 : 0)
+  const layered = [...rows].sort((a, b) => rank(a) - rank(b))
   const label = (x, y, s, anchor = 'middle', key) => (
     <text key={key || `${s}-${x}-${y}`} x={x} y={y} textAnchor={anchor} fill={text} fontSize={fs} fontWeight="600">{s}</text>
   )
@@ -79,9 +93,10 @@ export default function PowerScoreChart({ variant, rows, d, effectiveMobile, tex
     const big = r.champ || r.current
     const on = hover?.r.id === r.id
     const show = e => setHover({ r, x: e.clientX, y: e.clientY })
+    if (!isOn(r)) return <circle key={r.id} cx={x} cy={y} r={rad - 1} fill={filtered ? `rgb(${pal.mid.join(',')})` : scoreColor(r.score, pal)} opacity={filtered ? 0.45 : 0.18} />
     return (
       <g key={r.id}>
-        <circle cx={x} cy={y} r={(big ? rad + 1 : rad) + (on ? 3 : 0)} fill={scoreColor(r.score, pal)} stroke={ringOf(r)} strokeWidth={big ? 2.5 : 2} />
+        <circle cx={x} cy={y} r={(big ? rad + 1 : rad) + (on ? 3 : 0)} fill={fillOf(r)} stroke={ringOf(r)} strokeWidth={big ? 2.5 : 2} />
         <circle cx={x} cy={y} r={rad + 6} fill="transparent" style={{ cursor: 'pointer' }}
           onMouseEnter={show} onMouseMove={show} onClick={show} onMouseLeave={() => setHover(null)} />
       </g>
@@ -117,7 +132,7 @@ export default function PowerScoreChart({ variant, rows, d, effectiveMobile, tex
           </g>
         ))}
         {layered.map(r => dot(r, X(r.score), yOf(r.year)))}
-        {rows.slice(0, 2).map(r => label(X(r.score), yOf(r.year) - 11, `${r.year} ${r.name}`, X(r.score) > R - 60 ? 'end' : 'middle'))}
+        {shown.slice(0, 2).map(r => label(X(r.score), yOf(r.year) - 11, `${r.year} ${r.name}`, X(r.score) > R - 60 ? 'end' : 'middle'))}
       </svg>
     )
   } else if (variant === 'swarm') {
@@ -135,7 +150,7 @@ export default function PowerScoreChart({ variant, rows, d, effectiveMobile, tex
     // current-season names in two label lanes above the swarm
     const lanes = [18, 34], last = [-1e9, -1e9], minGap = effectiveMobile ? 64 : 70
     // on a phone there's only room to name the season's best and worst
-    const cur = pts.filter(p => p.r.current).sort((a, b) => a.x - b.x)
+    const cur = pts.filter(p => p.r.current && isOn(p.r)).sort((a, b) => a.x - b.x)
     const named = effectiveMobile ? cur.filter((p, i) => i === 0 || i === cur.length - 1) : cur
     const now = named.map(p => {
       let li = p.x - last[0] < minGap ? 1 : 0
@@ -150,7 +165,7 @@ export default function PowerScoreChart({ variant, rows, d, effectiveMobile, tex
         {now.map(p => <line key={`l${p.r.id}`} x1={p.x} x2={p.x} y1={p.ly + 4} y2={mid + p.off - 8} stroke={muted} strokeOpacity={0.5} />)}
         {layered.map(r => { const p = byId[r.id]; return dot(r, p.x, mid + p.off) })}
         {now.map(p => label(p.x, p.ly, p.r.name, 'middle', `n${p.r.id}`))}
-        {rows.slice(0, 2).filter(r => !r.current).map((r, i) => { const p = byId[r.id]; return label(p.x, mid + p.off + (i === 0 ? -12 : 22), `${r.year} ${r.name}`, p.x > R - 60 ? 'end' : 'middle') })}
+        {shown.slice(0, 2).filter(r => !r.current).map((r, i) => { const p = byId[r.id]; return label(p.x, mid + p.off + (i === 0 ? -12 : 22), `${r.year} ${r.name}`, p.x > R - 60 ? 'end' : 'middle') })}
       </svg>
     )
   } else {
@@ -162,8 +177,8 @@ export default function PowerScoreChart({ variant, rows, d, effectiveMobile, tex
     const xt = [], yt = []
     for (let v = x0; v <= x1; v += 5) xt.push(v)
     for (let v = y0; v <= y1; v += 10) yt.push(v)
-    const best = rows.filter(r => r.current)[0]
-    const tagged = [rows[0], rows[1], best, rows[rows.length - 1]].filter((r, i, a) => r && a.findIndex(o => o?.id === r.id) === i)
+    const best = shown.filter(r => r.current)[0]
+    const tagged = [shown[0], shown[1], best, shown[shown.length - 1]].filter((r, i, a) => r && a.findIndex(o => o?.id === r.id) === i)
     svg = (
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block', overflow: 'visible' }}>
         {xt.map(v => (
@@ -186,7 +201,7 @@ export default function PowerScoreChart({ variant, rows, d, effectiveMobile, tex
     )
   }
 
-  const r = hover?.r
+  const r = hover && isOn(hover.r) ? hover.r : null
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1000
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
   const tipW = 240, tipH = 200
