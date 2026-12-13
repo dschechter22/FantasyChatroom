@@ -1,5 +1,6 @@
 'use client'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { matchesFilters } from './PlayerFilters'
 
 const isPlayed = m => m.home_score != null && m.away_score != null && (m.home_score > 0 || m.away_score > 0)
 const ordinal = n => {
@@ -34,7 +35,8 @@ export function playerSeasons(entries, rows, matchups, currentYear) {
   entries.forEach(e => {
     const p = e.player
     if (!p?.name) return
-    const pid = e.player_id || p.name
+    // key by name + position: the players table has a few duplicate rows for one person
+    const pid = `${p.name}|${p.position}`
     const home = rowById[e.team_id]
     if (!home) return
 
@@ -90,7 +92,7 @@ function Stat({ label, value, sub, text, muted, border, wide }) {
 }
 
 export default function PlayerShare({
-  seasons, teams, query, setQuery, playerId, setPlayerId,
+  seasons, teams, f, sort, playerId, setPlayerId,
   colorOf, d, text, muted, border, effectiveMobile,
 }) {
   const teamById = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams])
@@ -115,24 +117,25 @@ export default function PlayerShare({
     return r
   }, [seasons])
 
-  const q = query.trim().toLowerCase()
-  const matches = q ? players.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8) : []
+  const [showN, setShowN] = useState(15)
+  const pass = x => matchesFilters(f, { player: x.name, manager: x.row.slug, year: x.row.year })
+  const SORTS = {
+    share: (a, b) => b.share - a.share,
+    'share-asc': (a, b) => a.share - b.share,
+    year: (a, b) => b.row.year - a.row.year || b.share - a.share,
+    power: (a, b) => b.row.score - a.row.score || b.share - a.share,
+    name: (a, b) => a.name.localeCompare(b.name) || b.row.year - a.row.year,
+  }
+  const filtered = seasons.filter(pass).sort(SORTS[sort] || SORTS.share)
   const selected = playerId != null ? players.find(p => p.pid === playerId) : null
-  const picked = selected
-    ? seasons.filter(s => s.pid === playerId).sort((a, b) => b.row.year - a.row.year || b.share - a.share)
-    : []
-
+  const allPicked = selected ? seasons.filter(s => s.pid === playerId) : []
+  const picked = allPicked.filter(pass).sort(SORTS[sort] === SORTS.share || !SORTS[sort] ? SORTS.year : SORTS[sort])
   const maxShare = Math.max(30, ...seasons.map(s => s.share))
   const barTrack = d ? 'rgba(255,255,255,0.07)' : 'rgba(13,33,82,0.08)'
-  const inputStyle = {
-    background: 'transparent', border: `1px solid ${border}`, color: text,
-    padding: '8px 12px', fontSize: '13px', fontFamily: "'Inter', sans-serif", outline: 'none',
-    width: effectiveMobile ? '100%' : '320px',
+  const chip = {
+    padding: '5px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
+    background: 'none', border: `1px solid ${border}`, color: text, letterSpacing: '0.08em', textTransform: 'uppercase',
   }
-  const chip = active => ({
-    padding: '4px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
-    background: active ? (d ? '#3a4356' : '#fff') : 'none', border: `1px solid ${border}`, color: text,
-  })
 
   const ShareBar = ({ s, onClick }) => (
     <div onClick={onClick} style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '230px 1fr 56px', gap: effectiveMobile ? '4px' : '12px', alignItems: 'center', padding: '6px 0', cursor: onClick ? 'pointer' : 'default' }}>
@@ -151,41 +154,29 @@ export default function PlayerShare({
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px' }}>
-        <input
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          placeholder="Search any player who has been on a roster…"
-          style={inputStyle}
-        />
-        {selected && <button onClick={() => { setPlayerId(null); setQuery('') }} style={chip(false)}>Clear</button>}
-      </div>
-      {matches.length > 0 && (
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
-          {matches.map(p => (
-            <button key={p.pid} onClick={() => { setPlayerId(p.pid); setQuery('') }} style={chip(p.pid === playerId)}>
-              {p.name} <span style={{ color: muted }}>{p.pos} · {p.n} season{p.n > 1 ? 's' : ''}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {q && matches.length === 0 && <p style={{ fontSize: '12px', color: muted, marginBottom: '16px' }}>No player matches “{query}”.</p>}
-
       {!selected && (
         <>
-          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, margin: '8px 0 6px' }}>
-            Biggest one-player shares · tap one to open it
+          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, margin: '0 0 6px' }}>
+            {filtered.length} player-season{filtered.length === 1 ? '' : 's'}{f.active ? ' match the filters' : ''} · tap one to see every season for that player
           </p>
-          {[...seasons].sort((a, b) => b.share - a.share).slice(0, 12).map(s => (
+          {filtered.slice(0, showN).map(s => (
             <ShareBar key={s.key} s={s} onClick={() => setPlayerId(s.pid)} />
           ))}
+          {filtered.length > showN && (
+            <button onClick={() => setShowN(n => n + 25)} style={{ ...chip, marginTop: '10px' }}>Show more ({filtered.length - showN} left)</button>
+          )}
+          {!filtered.length && <p style={{ fontSize: '12px', color: muted }}>No player-seasons match these filters.</p>}
         </>
       )}
 
       {selected && (
         <>
-          <p style={{ fontFamily: "'Playfair Display', serif", fontSize: '26px', color: text, margin: '8px 0 2px' }}>{selected.name}</p>
-          <p style={{ fontSize: '12px', color: muted, marginBottom: '18px' }}>{selected.pos} · on a league roster in {picked.length} team-season{picked.length > 1 ? 's' : ''}</p>
+          <button onClick={() => setPlayerId(null)} style={chip}>← Back to list</button>
+          <p style={{ fontFamily: "'Playfair Display', serif", fontSize: '26px', color: text, margin: '12px 0 2px' }}>{selected.name}</p>
+          <p style={{ fontSize: '12px', color: muted, marginBottom: '18px' }}>
+            {selected.pos} · on a league roster in {allPicked.length} team-season{allPicked.length > 1 ? 's' : ''}
+            {picked.length < allPicked.length ? ` · ${allPicked.length - picked.length} hidden by the filters` : ''}
+          </p>
           {picked.map(s => {
             const r = s.row
             const t = teamById[s.teamId] || {}

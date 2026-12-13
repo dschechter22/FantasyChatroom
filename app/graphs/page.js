@@ -9,6 +9,9 @@ import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
 import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
+import PlayerPaths, { playerPaths, PATH_SORTS } from '../../components/PlayerPaths'
+import PlayerFilterBar, { usePlayerFilters, SortSelect, matchesFilters } from '../../components/PlayerFilters'
+import { weeklyRows, WeeklyHeatmap, LuckWeeks, AllPlayRace } from '../../components/WeeklyCharts'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
 
 const MANAGER_COLORS = [
@@ -64,7 +67,9 @@ export default function GraphsPage() {
   // separate manager filter for the three all-time power score charts
   const [powerManagers, setPowerManagers] = useState([])
   const [tab, setTabState] = useState('power')
-  const [playerQuery, setPlayerQuery] = useState('')
+  const playerFilter = usePlayerFilters()
+  const [shareSort, setShareSort] = useState('share')
+  const [pathSort, setPathSort] = useState('franchise')
   const [playerId, setPlayerId] = useState(null)
   const [varianceManager, setVarianceManager] = useState('all')
   const [varianceYearFrom, setVarianceYearFrom] = useState('all')
@@ -216,6 +221,7 @@ export default function GraphsPage() {
       const yr = team.season?.year
       const pos = e.player?.position
       if (!yr || !pos || !POSITIONS.includes(pos)) return
+      if (!matchesFilters(playerFilter, { manager: team.manager?.slug, year: yr })) return
       // Past seasons store a season average; the current season only has weekly
       // actuals, so average the weeks the player scored (skips byes/inactives).
       let avg = e.avg_pts
@@ -228,7 +234,7 @@ export default function GraphsPage() {
       if (!byYearPos[yr][pos]) byYearPos[yr][pos] = []
       byYearPos[yr][pos].push(avg)
     })
-    return allYears.map(yr => {
+    return allYears.filter(yr => byYearPos[yr]).map(yr => {
       const row = { year: yr }
       POSITIONS.forEach(pos => {
         const vals = byYearPos[yr]?.[pos] || []
@@ -236,7 +242,7 @@ export default function GraphsPage() {
       })
       return row
     })
-  }, [rosterEntries, teamsMap, allYears])
+  }, [rosterEntries, teamsMap, allYears, playerFilter.mgr, playerFilter.from, playerFilter.to])
 
   // ---- CHARTS 4/5/6: Per-manager trends ----
   const managerPPG = useMemo(() => {
@@ -280,6 +286,8 @@ export default function GraphsPage() {
   // Every team-season on the all-time scale, for the three all-time charts
   const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups) : []), [teams, matchups])
   const currentYear = allYears.length ? Math.max(...allYears) : ''
+  const weekly = useMemo(() => (teams.length && matchups.length ? weeklyRows(matchups, teams) : []), [teams, matchups])
+  const paths = useMemo(() => (rosterEntries.length ? playerPaths(rosterEntries, teams) : []), [rosterEntries, teams])
   const playerShareRows = useMemo(
     () => (allTimePower.length && rosterEntries.length ? playerSeasons(rosterEntries, allTimePower, matchups, currentYear) : []),
     [allTimePower, rosterEntries, matchups, currentYear]
@@ -536,13 +544,37 @@ export default function GraphsPage() {
           </ResponsiveContainer>
         </ChartCard>
 
+        {/* Weekly heatmap */}
+        <ChartCard t={cardTheme} title="Weekly Heatmap" subtitle="Every regular-season week of each manager's career, colored by score vs. that week's league average. Gold bar = title season; right column = career average. Hover a cell for the game.">
+          <WeeklyHeatmap weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        {/* Bad-luck weeks */}
+        <ChartCard t={cardTheme} title="Bad-Luck Weeks" subtitle="Unlucky loss = a top-3 score that week that still lost. Lucky win = a bottom-3 score that still won. Sorted by net luck; hover a bar for the games.">
+          <LuckWeeks weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
         </>}
 
         {tab === 'players' && <>
+        <div style={{ marginBottom: '28px', padding: '14px 16px', border: `1px solid ${border}`, background: cardBg }}>
+          <PlayerFilterBar f={playerFilter} managers={allManagers} years={allYears} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter player charts" />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to every chart on this tab. The position chart is an average across players, so it uses only the manager and year filters.</p>
+        </div>
+
         {/* Player share of team scoring */}
-        <ChartCard t={cardTheme} title="Player Share of Team Scoring" subtitle="Pick a player to see how much of a team's scoring they carried each season, whose team it was, and how that team finished.">
+        <ChartCard t={cardTheme} title="Player Share of Team Scoring" subtitle="How much of a team's scoring a player carried that season, whose team it was, and how that team finished. Tap a row for every season of that player."
+          filters={<SortSelect value={shareSort} onChange={setShareSort} options={[['share', 'Share, high to low'], ['share-asc', 'Share, low to high'], ['year', 'Newest season'], ['power', 'Team power score'], ['name', 'Player name']]} text={text} border={border} cardBg={cardBg} />}>
           {playerShareRows.length
-            ? <PlayerShare seasons={playerShareRows} teams={teams} query={playerQuery} setQuery={setPlayerQuery} playerId={playerId} setPlayerId={setPlayerId} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+            ? <PlayerShare seasons={playerShareRows} teams={teams} f={playerFilter} sort={shareSort} playerId={playerId} setPlayerId={setPlayerId} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+            : <p style={{ fontSize: '12px', color: muted }}>Loading rosters…</p>}
+        </ChartCard>
+
+        {/* Player paths: franchise players and journeymen */}
+        <ChartCard t={cardTheme} title="Franchise Players & Journeymen" subtitle="Each row is a player's path through the league, one dot per season in the color of the manager who had them. Sort by longest stay with one manager or by most managers."
+          filters={<SortSelect value={pathSort} onChange={setPathSort} options={PATH_SORTS} text={text} border={border} cardBg={cardBg} />}>
+          {paths.length
+            ? <PlayerPaths paths={paths} years={allYears} f={playerFilter} sort={pathSort} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
             : <p style={{ fontSize: '12px', color: muted }}>Loading rosters…</p>}
         </ChartCard>
 
@@ -607,6 +639,10 @@ export default function GraphsPage() {
         </>}
 
         {tab === 'league' && <>
+        <ChartCard t={cardTheme} title="All-Play Race" subtitle="Running all-play win % week by week, one panel per season. Thick line = that year's champion. Hover a line to pull it forward.">
+          <AllPlayRace weeks={weekly} selected={null} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
         {/* Chart 1: League avg PPG */}
         <ChartCard t={cardTheme} title="League Average PPG" subtitle="Mean score per game across all teams each season">
           <ResponsiveContainer width="100%" height={chartHeight}>
