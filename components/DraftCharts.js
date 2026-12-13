@@ -65,7 +65,7 @@ export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted
     return { cells, cols, rows, lgShare, mgrTotal }
   }, [picks, f.q, f.mgr, f.from, f.to, mgrOf, managers])
 
-  const cw = 22, LW = 96, T = 44, rh = 22
+  const cw = 22, LW = 96, T = 18, rh = 22
   const W = LW + cols.length * cw + 4, H = T + rows.length * rh + 4
   const seqLo = d ? [52, 58, 72] : [233, 230, 223], greenHi = d ? [79, 191, 122] : [31, 138, 76]
   const red = d ? [239, 107, 94] : [192, 57, 43], mid = d ? [74, 74, 71] : [221, 218, 211]
@@ -99,7 +99,7 @@ export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', minWidth: effectiveMobile ? 720 : 0, display: 'block' }} onMouseLeave={hide}>
           {cols.map((t, i) => (
-            <text key={t} x={LW + i * cw + cw / 2} y={T - 6} textAnchor="end" fontSize={9} fill={muted} transform={`rotate(-50 ${LW + i * cw + cw / 2} ${T - 6})`}>{t}</text>
+            <text key={t} x={LW + i * cw + cw / 2} y={T - 5} textAnchor="middle" fontSize={8} letterSpacing="-0.2" fill={muted}>{t}</text>
           ))}
           {rows.map(([s, name], ri) => {
             const y = T + ri * rh

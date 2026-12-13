@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { fetchEspnWeek, parseEspnWeek } from '../../../lib/espnFantasy'
+import { fetchEspnWeek, parseEspnWeek, fetchEspnDraft } from '../../../lib/espnFantasy'
 import { fetchSleeperCurrentWeek } from '../../../lib/sleeperProjections'
 import { generateWeekBoard, generateFutures, generateProps } from '../../../lib/sportsbookGen'
 
@@ -237,6 +237,41 @@ export async function GET(request) {
     }
   } catch (e) {
     result.errors.push(`ESPN sync failed: ${e.message}`)
+  }
+
+  // One-time import of this season's draft into draft_picks (the historical
+  // seasons were loaded separately; nothing else writes the current one).
+  // Runs only while the season has no picks stored, so it never overwrites.
+  if (!isBackfill) {
+    try {
+      const leagueId = teams[0].league_id
+      const { count } = await supabase.from('draft_picks').select('id', { count: 'exact', head: true }).eq('league_id', leagueId).eq('season', SEASON_YEAR)
+      if (!count) {
+        const picks = await fetchEspnDraft(SEASON_YEAR)
+        if (picks) {
+          // Match the stored conventions: manager names as earlier drafts wrote
+          // them (e.g. "JM", not "JM/Cameron") and NFL abbreviations as stored ("Cin").
+          const { data: prior } = await supabase.from('draft_picks').select('manager_name, nfl_team').eq('league_id', leagueId).eq('season', SEASON_YEAR - 1)
+          const priorNames = new Set((prior || []).map(p => p.manager_name))
+          const nflForm = Object.fromEntries((prior || []).filter(p => p.nfl_team).map(p => [p.nfl_team.toUpperCase(), p.nfl_team]))
+          const draftName = n => (priorNames.has(n) ? n : priorNames.has(n?.split('/')[0]) ? n.split('/')[0] : n)
+          const rows = picks.map(p => ({
+            league_id: leagueId, season: SEASON_YEAR, overall_pick: p.overall, round: p.round, pick_in_round: p.pickInRound,
+            manager_name: draftName(teamsByEspnId[p.espnTeamId]?.manager?.name) || null,
+            player_name: p.playerName, position: p.position, nfl_team: p.nflTeam ? (nflForm[p.nflTeam] || p.nflTeam) : null,
+          }))
+          const missing = rows.filter(r => !r.manager_name || !r.player_name)
+          if (missing.length) result.errors.push(`Draft import skipped: ${missing.length} picks had no manager or player match`)
+          else {
+            const { error } = await supabase.from('draft_picks').insert(rows)
+            if (error) result.errors.push(`Draft import failed: ${error.message}`)
+            else result.draftPicksImported = rows.length
+          }
+        }
+      }
+    } catch (e) {
+      result.errors.push(`Draft import failed: ${e.message}`)
+    }
   }
 
   // Auto-fill the sportsbook's board/futures/props from the same data this

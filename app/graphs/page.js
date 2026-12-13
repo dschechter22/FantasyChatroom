@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -10,10 +10,12 @@ import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
 import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
 import PlayerPaths, { playerPaths, PATH_SORTS } from '../../components/PlayerPaths'
-import PlayerFilterBar, { usePlayerFilters, SortSelect, matchesFilters } from '../../components/PlayerFilters'
+import PlayerFilterBar, { usePlayerFilters, SortSelect, matchesFilters, inYears } from '../../components/PlayerFilters'
 import { weeklyRows, WeeklyHeatmap, LuckWeeks, AllPlayRace, Streaks } from '../../components/WeeklyCharts'
 import { ComebackOdds, PlayoffPerformance, StandingsRace, StandingsSignal, ChampionDNA } from '../../components/SeasonCharts'
-import { loadLineupHistory } from '../../lib/lineupHistory'
+import { loadLineupHistory, normName } from '../../lib/lineupHistory'
+import { loadLineupWeekly } from '../../lib/lineupWeekly'
+import { BenchPoints, StartSit, ProjectionLuck, Nemesis, PlayoffMoments, BoomBust, MostOutOf, PickupHits, Streaming } from '../../components/LineupWeeklyCharts'
 import { teamSources, DraftedVsAdded, RosterBuild } from '../../components/LineupCharts'
 import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
@@ -53,6 +55,7 @@ const TABS = [
   ['players', 'Players'],
   ['playoffs', 'Standings & Playoffs'],
   ['draft', 'Draft'],
+  ['lineups', 'Lineups'],
   ['league', 'League Trends'],
 ]
 
@@ -69,6 +72,7 @@ export default function GraphsPage() {
   const [allDraftPicks, setAllDraftPicks] = useState([])
   const [playoffMatchups, setPlayoffMatchups] = useState([])
   const [lineup, setLineup] = useState([])
+  const [lineupWeekly, setLineupWeekly] = useState(null)
 
   // Filters
   const [selectedManagers, setSelectedManagers] = useState([])
@@ -79,6 +83,7 @@ export default function GraphsPage() {
   const [shareSort, setShareSort] = useState('share')
   const [pathSort, setPathSort] = useState('franchise')
   const draftFilter = usePlayerFilters()
+  const lineupFilter = usePlayerFilters()
   const [crushSort, setCrushSort] = useState('times')
   const [playerId, setPlayerId] = useState(null)
   const [varianceManager, setVarianceManager] = useState('all')
@@ -96,6 +101,7 @@ export default function GraphsPage() {
   }
 
   useEffect(() => { loadLineupHistory().then(d => setLineup(d.rows)) }, [])
+  useEffect(() => { loadLineupWeekly().then(setLineupWeekly) }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -306,6 +312,27 @@ export default function GraphsPage() {
   const draftYears = useMemo(() => [...new Set(allDraftPicks.map(p => p.season))].sort((a, b) => a - b), [allDraftPicks])
   const sources = useMemo(() => (lineup.length && allTimePower.length && allDraftPicks.length ? teamSources(lineup, allTimePower, allDraftPicks, mgrOf) : []), [lineup, allTimePower, allDraftPicks, mgrOf])
   const weekly = useMemo(() => (teams.length && matchups.length ? weeklyRows(matchups, teams) : []), [teams, matchups])
+
+  // Weekly-lineup charts: managers there are site names; filters use slugs
+  const slugOfName = useMemo(() => Object.fromEntries(allManagers.map(([s, n]) => [n, s])), [allManagers])
+  const colorByName = n => managerColor(slugOfName[n])
+  const keepFor = f => g => inYears(f, g.year) && (f.mgr === 'all' || slugOfName[g.mgr] === f.mgr)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const keepLineup = useCallback(keepFor(lineupFilter), [lineupFilter.mgr, lineupFilter.from, lineupFilter.to, slugOfName])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const keepPlayer = useCallback(keepFor(playerFilter), [playerFilter.mgr, playerFilter.from, playerFilter.to, slugOfName])
+  const keepPlayerYears = useCallback(g => inYears(playerFilter, g.year), [playerFilter.from, playerFilter.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const keepDraft = useCallback(keepFor(draftFilter), [draftFilter.mgr, draftFilter.from, draftFilter.to, slugOfName])
+  const draftedBy = useMemo(() => {
+    const set = new Set()
+    allDraftPicks.forEach(p => { const m = mgrOf(p.manager_name); if (m) set.add(`${p.season}|${m.name}|${normName(p.player_name)}`) })
+    return (year, mgr, name) => set.has(`${year}|${mgr}|${normName(name)}`)
+  }, [allDraftPicks, mgrOf])
+  const nameOfSlug = f => (f.mgr === 'all' ? null : allManagers.find(([s]) => s === f.mgr)?.[1] || null)
+  const lineupYears = lineupWeekly?.seasons || []
+  const lineupManagers = useMemo(() => (lineupWeekly ? allManagers.filter(([, n]) => lineupWeekly.games.some(g => g.mgr === n)) : []), [lineupWeekly, allManagers])
+  const loadingLineups = <p style={{ fontSize: '12px', color: muted }}>Loading lineups…</p>
   const paths = useMemo(() => (rosterEntries.length ? playerPaths(rosterEntries, teams) : []), [rosterEntries, teams])
   const playerShareRows = useMemo(
     () => (allTimePower.length && rosterEntries.length ? playerSeasons(rosterEntries, allTimePower, matchups, currentYear, lineup) : []),
@@ -608,6 +635,18 @@ export default function GraphsPage() {
             : <p style={{ fontSize: '12px', color: muted }}>Loading lineups…</p>}
         </ChartCard>
 
+        <ChartCard t={cardTheme} title="Boom or Bust" subtitle="Each player's points per start against how much they swung week to week. Pick a position; hover a dot for his range.">
+          {lineupWeekly ? <BoomBust data={lineupWeekly} keep={keepPlayer} f={playerFilter} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Who Got the Most Out of Him" subtitle="Players started by more than one manager: points per start with each. Hover a dot.">
+          {lineupWeekly ? <MostOutOf data={lineupWeekly} keep={keepPlayerYears} f={playerFilter} mgrFilter={nameOfSlug(playerFilter)} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Nemesis Players" subtitle="The opposing players who have done the most damage against one manager. Uses the manager filter above, or pick one here. Hover a bar.">
+          {lineupWeekly ? <Nemesis data={lineupWeekly} keep={keepPlayerYears} victim={nameOfSlug(playerFilter)} managers={lineupManagers.map(([, n]) => n)} f={playerFilter} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+
         {/* Chart 3: Position PPG */}
         <ChartCard t={cardTheme} title="Average PPG by Position" subtitle="How scoring has shifted across positions over the years">
           <ResponsiveContainer width="100%" height={chartHeight}>
@@ -647,6 +686,10 @@ export default function GraphsPage() {
 
         <ChartCard t={cardTheme} title="Championship DNA" subtitle="Every champion against the rest of the field on five measures, with this season's teams overlaid. Hover any dot.">
           <ChampionDNA rows={allTimePower} teams={teams} weeks={weekly} draftPicks={draftPicks} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Playoff Heroes & the Bench That Cost Them" subtitle="The biggest single-player games in the winners bracket since 2019, and playoff losses one lineup swap would have won.">
+          {lineupWeekly ? <PlayoffMoments data={lineupWeekly} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
         </ChartCard>
         </>}
 
@@ -709,6 +752,33 @@ export default function GraphsPage() {
           {sources.length
             ? <DraftedVsAdded sources={sources} f={draftFilter} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
             : <p style={{ fontSize: '12px', color: muted }}>Loading lineups…</p>}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Waiver & Trade Hits" subtitle="The best in-season pickups by points started afterward, and how much each manager gets from adds. Hover a bar.">
+          {lineupWeekly && allDraftPicks.length ? <PickupHits data={lineupWeekly} keep={keepDraft} drafted={draftedBy} f={draftFilter} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+        </>}
+
+        {tab === 'lineups' && <>
+        <div style={{ marginBottom: '28px' }}>
+          <PlayerFilterBar f={lineupFilter} managers={lineupManagers} years={lineupYears} showPlayer={false} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter lineup charts" />
+          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Built from ESPN&apos;s week-by-week lineups, 2019 on (ESPN keeps none from earlier).</p>
+        </div>
+
+        <ChartCard t={cardTheme} title="Points Left on the Bench" subtitle="How close each manager's lineups came to the best one their roster allowed, and the losses one swap would have won. Hover a row.">
+          {lineupWeekly ? <BenchPoints data={lineupWeekly} keep={keepLineup} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Start / Sit Skill" subtitle="Did the manager's lineup calls beat just following ESPN's projections? Hover a row for the best and worst call.">
+          {lineupWeekly ? <StartSit data={lineupWeekly} keep={keepLineup} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Luck vs. Projections" subtitle="Wins compared with what each week's projected matchup said, and whose players (or opponents) beat their projections. Hover a row for the upsets.">
+          {lineupWeekly ? <ProjectionLuck data={lineupWeekly} keep={keepLineup} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Kickers & Defenses: Stream or Hold" subtitle="Does cycling through kickers and defenses beat sticking with one? Hover a dot.">
+          {lineupWeekly ? <Streaming data={lineupWeekly} keep={keepLineup} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
         </ChartCard>
         </>}
 

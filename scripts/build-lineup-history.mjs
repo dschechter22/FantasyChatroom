@@ -9,8 +9,11 @@
 //
 // Each ESPN team-season is matched to the league's own team row by its
 // regular-season points (which must agree to the cent), so the output carries
-// the site's manager name rather than ESPN owner names. Only regular-season
-// weeks are kept, aggregated per player per team-season.
+// the site's manager name rather than ESPN owner names.
+//
+// Writes two files:
+//   public/data/lineup-history.json  regular season, per player per team-season
+//   public/data/lineup-weekly.json   every week incl. playoffs, per player per team-week
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -45,7 +48,8 @@ function parseCsv(text) {
   return body.map(r => Object.fromEntries(h.map((k, i) => [k, r[i] ?? ''])))
 }
 
-const rows = parseCsv(fs.readFileSync(file, 'utf8')).filter(r => r['Game Type'] === 'REGULAR')
+const allRows = parseCsv(fs.readFileSync(file, 'utf8'))
+const rows = allRows.filter(r => r['Game Type'] === 'REGULAR')
 const num = v => (v === '' || v == null ? 0 : Number(v))
 
 const res = await fetch(`${url}/rest/v1/teams?select=id,points_for,season:season_id(year),manager:manager_id(name)&league_id=eq.${LEAGUE_ID}`, {
@@ -92,3 +96,44 @@ const dest = path.join(process.cwd(), 'public', 'data', 'lineup-history.json')
 fs.mkdirSync(path.dirname(dest), { recursive: true })
 fs.writeFileSync(dest, JSON.stringify(out))
 console.log(`wrote ${out.rows.length} player-team-seasons for ${out.seasons.join(', ')} to ${dest}`)
+
+// ---- Weekly file: one game per team per matchup period, one row per player per week
+const TYPES = ['REGULAR', 'WINNERS_BRACKET', 'WINNERS_CONSOLATION_LADDER', 'LOSERS_CONSOLATION_LADDER']
+const SLOTS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'D/ST', 'K', 'Bench', 'IR']
+const mgrs = [...new Set(Object.values(mgrOf))].sort()
+const idx = (arr, map, v) => { if (!map.has(v)) { map.set(v, arr.length); arr.push(v) } return map.get(v) }
+const players = [], pMap = new Map(), nfls = [], nMap = new Map()
+const games = [], gMap = new Map(), weeks = [], wMap = new Map(), wrows = []
+const res2 = v => (v === 'Win' ? 1 : v === 'Loss' ? 0 : v === 'Tie' ? 0.5 : -1)
+allRows.forEach(r => {
+  const y = r.Season, tk = `${y}|${r['Team ID']}`
+  const m = mgrOf[tk]
+  if (!m) throw new Error(`No manager for ${tk}`)
+  const ok = r['Opponent Team ID'] ? mgrOf[`${y}|${r['Opponent Team ID']}`] : null
+  const gk = `${tk}|${r['Matchup Period']}`
+  if (!gMap.has(gk)) {
+    gMap.set(gk, games.length)
+    games.push([Number(y), Number(r['Matchup Period']), TYPES.indexOf(r['Game Type']), mgrs.indexOf(m), ok ? mgrs.indexOf(ok) : -1,
+      num(r['Team Matchup Total']), num(r['Opponent Matchup Total']), res2(r['Matchup Winner'])])
+  }
+  const wk = `${gk}|${r['NFL Week']}`
+  if (!wMap.has(wk)) { wMap.set(wk, weeks.length); weeks.push([gMap.get(gk), Number(r['NFL Week']), num(r['Team Week Score']), num(r['Opponent Week Score'])]) }
+  const slot = SLOTS.indexOf(r['Lineup Slot'])
+  if (slot < 0) throw new Error(`Unknown slot ${r['Lineup Slot']}`)
+  wrows.push([wMap.get(wk), idx(players, pMap, `${r.Player}|${r.Position}`), slot, idx(nfls, nMap, r['NFL Team']),
+    round(num(r['Fantasy Points'])), r['Projected Points'] === '' ? null : round(num(r['Projected Points']))])
+})
+const weekly = {
+  source: 'ESPN weekly lineups, every week incl. playoffs',
+  types: TYPES, slots: SLOTS, managers: mgrs, nfl: nfls,
+  players: players.map(k => k.split('|')),
+  // games: [year, matchupPeriod, type, manager, opponent (-1 = none), teamTotal, oppTotal, result (1 W, 0 L, 0.5 T, -1 none)]
+  games,
+  // weeks: [game, nflWeek, teamScore, oppScore]
+  weeks,
+  // rows: [week, player, slot, nflTeam, points, projected]
+  rows: wrows,
+}
+const dest2 = path.join(process.cwd(), 'public', 'data', 'lineup-weekly.json')
+fs.writeFileSync(dest2, JSON.stringify(weekly))
+console.log(`wrote ${games.length} games, ${weeks.length} team-weeks, ${wrows.length} player rows to ${dest2}`)
