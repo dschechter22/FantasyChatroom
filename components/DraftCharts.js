@@ -67,8 +67,8 @@ export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted
 
   const cw = 22, LW = 96, T = 44, rh = 22
   const W = LW + cols.length * cw + 4, H = T + rows.length * rh + 4
-  const blueLo = d ? [52, 58, 72] : [233, 230, 223], blueHi = d ? [79, 156, 240] : [29, 95, 191]
-  const orange = d ? [240, 138, 75] : [210, 82, 26], mid = d ? [74, 74, 71] : [221, 218, 211]
+  const seqLo = d ? [52, 58, 72] : [233, 230, 223], greenHi = d ? [79, 191, 122] : [31, 138, 76]
+  const red = d ? [239, 107, 94] : [192, 57, 43], mid = d ? [74, 74, 71] : [221, 218, 211]
   const maxN = Math.max(1, ...Object.values(cells).map(c => c.length))
   const ratio = (slug, t) => {
     const n = cells[`${slug}|${t}`]?.length || 0
@@ -77,10 +77,10 @@ export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted
   }
   const color = (slug, t) => {
     const { n, r } = ratio(slug, t)
-    if (mode === 'count') return n ? mix(blueLo, blueHi, (n / maxN) ** 0.8) : 'none'
-    if (!n) return mix(mid, orange, 0.35)
+    if (mode === 'count') return n ? mix(seqLo, greenHi, (n / maxN) ** 0.8) : 'none'
+    if (!n) return mix(mid, red, 0.35)
     const l = Math.max(-1, Math.min(1, Math.log2(r) / 1.5))
-    return l >= 0 ? mix(mid, blueHi, l ** 0.8) : mix(mid, orange, (-l) ** 0.8)
+    return l >= 0 ? mix(mid, greenHi, l ** 0.8) : mix(mid, red, (-l) ** 0.8)
   }
   const favorites = rows.map(([s, name]) => {
     const best = cols.filter(t => t !== 'FA').map(t => ({ t, ...ratio(s, t) })).filter(x => x.n >= 3).sort((a, b) => b.r - a.r || b.n - a.n)[0]
@@ -125,7 +125,7 @@ export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted
       {mode === 'affinity' && (
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '11px', color: muted, marginTop: '10px', flexWrap: 'wrap' }}>
           <span>fewer than expected</span>
-          <span style={{ width: 140, height: 8, background: `linear-gradient(90deg, ${mix(mid, orange, 1)}, ${mix(mid, orange, 0)}, ${mix(mid, blueHi, 1)})` }} />
+          <span style={{ width: 140, height: 8, background: `linear-gradient(90deg, ${mix(mid, red, 1)}, ${mix(mid, red, 0)}, ${mix(mid, greenHi, 1)})` }} />
           <span>more than expected</span>
         </div>
       )}

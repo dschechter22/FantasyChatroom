@@ -65,9 +65,9 @@ function Tip({ tip, box, d, border, text }) {
 }
 
 const ramp = d => ({
-  lo: d ? [240, 138, 75] : [210, 82, 26],
+  lo: d ? [239, 107, 94] : [192, 57, 43],
   mid: d ? [74, 74, 71] : [207, 207, 202],
-  hi: d ? [79, 156, 240] : [29, 95, 191],
+  hi: d ? [79, 191, 122] : [31, 138, 76],
 })
 const divColor = (v, pal) => {
   const t = Math.max(-1, Math.min(1, v / 30)), e = t >= 0 ? pal.hi : pal.lo, a = Math.abs(t) ** 0.8
@@ -138,7 +138,7 @@ export function LuckWeeks({ weeks, managers, colorOf, d, text, muted, border, ef
   const mx = Math.max(1, ...rows.map(r => Math.max(r.u.length, r.l.length)))
   const LW = effectiveMobile ? 92 : 110, half = effectiveMobile ? 120 : 300, rh = 26
   const W = LW + half * 2 + 46, H = 26 + rows.length * rh, cx = LW + half
-  const lo = d ? '#f08a4b' : '#d2521a', hi = d ? '#4f9cf0' : '#1d5fbf'
+  const lo = d ? '#ef6b5e' : '#c0392b', hi = d ? '#4fbf7a' : '#1f8a4c'
   const sc = v => v / mx * (half - 24)
   const list = (arr, fmt) => arr.slice(0, 6).map(fmt)
   const td = { padding: '5px 6px', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text }

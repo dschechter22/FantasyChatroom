@@ -30,11 +30,11 @@ export function powerRows(teams, matchups) {
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
 const palette = d => ({
   mid: hex(d ? '#4a4a47' : '#cfcfca'),
-  hi: hex(d ? '#4f9cf0' : '#1d5fbf'),
-  lo: hex(d ? '#f08a4b' : '#d2521a'),
+  hi: hex(d ? '#4fbf7a' : '#1f8a4c'),
+  lo: hex(d ? '#ef6b5e' : '#c0392b'),
   champ: d ? '#d28e05' : '#f2a600',
 })
-// Orange below the all-time average (50), gray at it, blue above.
+// Red below the all-time average (50), gray at it, green above.
 const scoreColor = (score, pal) => {
   const t = Math.max(-1, Math.min(1, (score - 50) / 35))
   const end = t >= 0 ? pal.hi : pal.lo

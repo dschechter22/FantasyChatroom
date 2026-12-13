@@ -76,8 +76,8 @@ function currentStandings(weeks, year) {
   return Object.values(t).sort((a, b) => b.w - a.w || b.pf - a.pf).map((r, i) => ({ ...r, rank: i + 1 }))
 }
 
-const blueRamp = (v, d) => {
-  const lo = d ? [52, 58, 72] : [233, 230, 223], hi = d ? [79, 156, 240] : [29, 95, 191]
+const greenRamp = (v, d) => {
+  const lo = d ? [52, 58, 72] : [233, 230, 223], hi = d ? [79, 191, 122] : [31, 138, 76]
   const a = Math.max(0, Math.min(1, v)) ** 0.85
   return `rgb(${lo.map((l, i) => Math.round(l + (hi[i] - l) * a)).join(',')})`
 }
@@ -158,7 +158,7 @@ export function ComebackOdds({ weeks, teams, colorOf, d, text, muted, border, ef
                         ...(here.length ? [`Now: ${here.map(r => r.mgr).join(', ')}`] : []),
                         ...(c.ex.length ? [`e.g. ${c.ex.join(', ')}`] : [])]
                       : [`${w}-${n - w} after week ${n}`, 'No team has had this record here.', ...(here.length ? [`Now: ${here.map(r => r.mgr).join(', ')}`] : [])])}>
-                      <rect x={x + 1} y={y + 1} width={cs - 2} height={cs - 2} rx={2} fill={c ? blueRamp(rate(c), d) : 'none'} stroke={c ? 'none' : border} strokeDasharray={c ? undefined : '2 2'} />
+                      <rect x={x + 1} y={y + 1} width={cs - 2} height={cs - 2} rx={2} fill={c ? greenRamp(rate(c), d) : 'none'} stroke={c ? 'none' : border} strokeDasharray={c ? undefined : '2 2'} />
                       {c && !effectiveMobile && <text x={x + cs / 2} y={y + cs / 2 + 4} textAnchor="middle" fontSize={10} fill={rate(c) > 0.55 ? '#fff' : text}>{pct(rate(c))}</text>}
                       {here.map((r, k) => (
                         <circle key={r.tid} cx={x + 6 + (k % 4) * 6} cy={y + 6 + Math.floor(k / 4) * 6} r={effectiveMobile ? 2.5 : 3.2} fill={colorOf(r.slug)} stroke={d ? '#252b39' : '#fff'} strokeWidth={1} />
@@ -266,7 +266,7 @@ export function PlayoffPerformance({ playoffMatchups, weeks, teams, colorOf, d, 
   const mx = Math.max(10, ...rows.map(r => Math.abs(r.delta)))
   const LW = effectiveMobile ? 92 : 110, half = effectiveMobile ? 110 : 230, rh = 26, RW = effectiveMobile ? 70 : 150
   const W = LW + half * 2 + RW, H = 24 + rows.length * rh, cx = LW + half
-  const lo = d ? '#f08a4b' : '#d2521a', hi = d ? '#4f9cf0' : '#1d5fbf'
+  const lo = d ? '#ef6b5e' : '#c0392b', hi = d ? '#4fbf7a' : '#1f8a4c'
   const td = { padding: '6px 8px', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text }
   const th = { ...td, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: muted }
   return (
