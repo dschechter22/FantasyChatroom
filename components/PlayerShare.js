@@ -1,6 +1,7 @@
 'use client'
 import { useMemo, useState } from 'react'
 import { matchesFilters } from './PlayerFilters'
+import { useDrill } from './DrillDown'
 
 const isPlayed = m => m.home_score != null && m.away_score != null && (m.home_score > 0 || m.away_score > 0)
 const ordinal = n => {
@@ -108,6 +109,7 @@ export default function PlayerShare({
   seasons, teams, f, sort, playerId, setPlayerId,
   colorOf, d, text, muted, border, effectiveMobile,
 }) {
+  const drill = useDrill()
   const teamById = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams])
 
   // Every player, with their best share, for search and the default leaderboard
@@ -184,7 +186,10 @@ export default function PlayerShare({
 
       {selected && (
         <>
-          <button onClick={() => setPlayerId(null)} style={chip}>← Back to list</button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={() => setPlayerId(null)} style={chip}>← Back to list</button>
+            <button onClick={() => drill.open({ type: 'player', name: selected.name, pos: selected.pos })} style={chip}>Full player profile →</button>
+          </div>
           <p style={{ fontFamily: "'Playfair Display', serif", fontSize: '26px', color: text, margin: '12px 0 2px' }}>{selected.name}</p>
           <p style={{ fontSize: '12px', color: muted, marginBottom: '18px' }}>
             {selected.pos} · on a league roster in {allPicked.length} team-season{allPicked.length > 1 ? 's' : ''}
@@ -204,7 +209,7 @@ export default function PlayerShare({
               <div key={s.key} style={{ borderLeft: `3px solid ${colorOf(r.slug)}`, paddingLeft: '14px', marginBottom: '26px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                   <p style={{ fontSize: '14px', color: text }}>
-                    {r.year} · <span style={{ fontWeight: 600 }}>{r.name}</span>{r.champ ? ' 🏆' : ''}
+                    <span style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }} onClick={() => drill.open({ type: 'team', id: r.id })}>{r.year} · <span style={{ fontWeight: 600 }}>{r.name}</span></span>{r.champ ? ' 🏆' : ''}
                   </p>
                   <p style={{ fontSize: '11px', color: muted }}>
                     {s.exact

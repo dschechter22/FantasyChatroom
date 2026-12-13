@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
+import { useDrill } from './DrillDown'
 import { lineupEfficiency, startSit, projectionLuck, nemesis, playoffMoments, boomBust, mostOutOf, pickups, streaming } from '../lib/lineupWeekly'
 
 // Charts built from the week-by-week ESPN lineups (2019 on).
@@ -31,6 +32,11 @@ function Tip({ tip, box, d, border, text }) {
 }
 const pal = d => ({ good: d ? '#4fbf7a' : '#1f8a4c', bad: d ? '#ef6b5e' : '#c0392b', track: d ? 'rgba(255,255,255,0.07)' : 'rgba(13,33,82,0.08)', gold: d ? '#d28e05' : '#f2a600' })
 const label = { fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: '8px' }
+// drill targets
+const lwg = (g, wk) => ({ type: 'lwgame', year: g.year, mgr: g.mgr, period: g.period, playoff: g.type !== 'REGULAR', weeks: [...(wk != null ? [wk] : []), ...g.weeks.map(w => w.week)] })
+const mgrV = m => ({ type: 'manager', name: m })
+const plV = (name, pos) => ({ type: 'player', name, pos })
+const hot = { cursor: 'pointer' }
 const gameName = g => (g.type === 'REGULAR' ? `${g.year} wk ${g.period}` : `${g.year} ${g.round || 'playoffs'}`)
 function Toggle({ value, set, options, d, text, muted, border }) {
   return (
@@ -77,6 +83,7 @@ function placeLabels(items, right) {
 
 // ---- 1. Points left on the bench
 export function BenchPoints({ data, keep, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const res = useMemo(() => lineupEfficiency(data, keep), [data, keep])
   if (!res.rows.length) return <Empty muted={muted} />
@@ -91,7 +98,7 @@ export function BenchPoints({ data, keep, colorOf, d, text, muted, border, effec
             <span>Manager</span><span>Bench pts left / week</span><span style={{ textAlign: 'right' }}>Lineup</span><span style={{ textAlign: 'right' }}>{effectiveMobile ? 'Fix' : 'Fixable losses'}</span>
           </div>
           {res.rows.map(r => (
-            <div key={r.mgr} style={{ display: 'grid', gridTemplateColumns: cols, gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'default' }}
+            <div key={r.mgr} style={{ display: 'grid', gridTemplateColumns: cols, gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }} onClick={() => drill.open(mgrV(r.mgr))}
               onMouseMove={e => show(e, [r.mgr, `${r.eff.toFixed(1)}% of the best possible lineup, ${r.weeks} weeks`, `${r.leftPerWk.toFixed(1)} points a week left on the bench`, `${r.couldWin.length} of ${r.losses} losses: the best lineup would have won`, `${r.swapWins.length} of them: one swap would have done it`])} onMouseLeave={hide}>
               <span style={{ fontSize: '12px', color: text }}>{r.mgr}</span>
               <div style={{ height: 12, background: c.track, borderRadius: 2 }}>
@@ -106,7 +113,7 @@ export function BenchPoints({ data, keep, colorOf, d, text, muted, border, effec
         <div>
           <p style={{ ...label, color: muted }}>One swap from a win</p>
           {res.regrets.slice(0, 8).map(x => (
-            <div key={x.g.id} style={{ padding: '7px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, lineHeight: 1.45 }}>
+            <div key={x.g.id} onClick={() => drill.open(lwg(x.g, x.swap.week))} style={{ padding: '7px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, lineHeight: 1.45, cursor: 'pointer' }}>
               <div><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: colorOf(x.g.mgr), marginRight: 6 }} /><b>{x.g.mgr}</b> <span style={{ color: muted }}>{gameName(x.g)}{x.g.opp ? ` vs ${x.g.opp}` : ''} · lost {x.g.total.toFixed(1)}–{x.g.oppTotal.toFixed(1)}</span></div>
               <div style={{ color: muted }}>Benched <span style={{ color: c.good }}>{x.swap.in.name} ({x.swap.in.pts.toFixed(1)})</span>, started <span style={{ color: c.bad }}>{x.swap.out.name} ({x.swap.out.pts.toFixed(1)})</span></div>
             </div>
@@ -121,6 +128,7 @@ export function BenchPoints({ data, keep, colorOf, d, text, muted, border, effec
 
 // ---- 2. Start / sit skill
 export function StartSit({ data, keep, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const rows = useMemo(() => startSit(data, keep), [data, keep])
   if (!rows.length) return <Empty muted={muted} />
@@ -133,7 +141,7 @@ export function StartSit({ data, keep, colorOf, d, text, muted, border, effectiv
         <span>Manager</span><span style={{ textAlign: 'center' }}>Points / week vs. ESPN autopilot</span><span style={{ textAlign: 'right' }}>Pts / wk</span>{!effectiveMobile && <span style={{ textAlign: 'right' }}>Calls right</span>}
       </div>
       {rows.map(r => (
-        <div key={r.mgr} style={{ display: 'grid', gridTemplateColumns: cols, gap: 8, alignItems: 'center', padding: '4px 0' }} onMouseLeave={hide}
+        <div key={r.mgr} style={{ display: 'grid', gridTemplateColumns: cols, gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }} onClick={() => drill.open(mgrV(r.mgr))} onMouseLeave={hide}
           onMouseMove={e => show(e, [
             r.mgr, `${fmt(r.gainPerWk, 2)} pts a week vs. starting ESPN's projected best lineup (${r.weeks} weeks)`,
             `${r.pct.toFixed(1)}% of ${r.calls.toLocaleString()} start/sit calls right`,
@@ -156,6 +164,7 @@ export function StartSit({ data, keep, colorOf, d, text, muted, border, effectiv
 
 // ---- 3. Luck vs. projections
 export function ProjectionLuck({ data, keep, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const { rows, sigma } = useMemo(() => projectionLuck(data, keep), [data, keep])
   if (!rows.length) return <Empty muted={muted} />
@@ -169,7 +178,7 @@ export function ProjectionLuck({ data, keep, colorOf, d, text, muted, border, ef
         {!effectiveMobile && <><span style={{ textAlign: 'right' }}>Your team</span><span style={{ textAlign: 'right' }}>Opponents</span><span style={{ textAlign: 'right' }}>W / L</span></>}
       </div>
       {rows.map(r => (
-        <div key={r.mgr} style={{ display: 'grid', gridTemplateColumns: cols, gap: 8, alignItems: 'center', padding: '4px 0' }} onMouseLeave={hide}
+        <div key={r.mgr} style={{ display: 'grid', gridTemplateColumns: cols, gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }} onClick={() => drill.open(mgrV(r.mgr))} onMouseLeave={hide}
           onMouseMove={e => show(e, [
             r.mgr, `${r.w} wins in ${r.n} games; projections gave ${r.xw.toFixed(1)}`,
             `Your starters vs. projection: ${fmt(r.own)} pts/wk`, `Opponents vs. projection against you: ${fmt(r.opp)} pts/wk`,
@@ -196,6 +205,7 @@ export function ProjectionLuck({ data, keep, colorOf, d, text, muted, border, ef
 
 // ---- 4. Nemesis players
 export function Nemesis({ data, keep, victim, managers, f, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [own, setOwn] = useState(managers[0])
   const who = victim || own
@@ -223,7 +233,7 @@ export function Nemesis({ data, keep, victim, managers, f, colorOf, d, text, mut
           {shown.map(r => {
             const main = Object.entries(r.owners).sort((a, b) => b[1] - a[1])[0][0]
             return (
-              <div key={r.name + r.pos} style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '110px 1fr 40px' : '150px 1fr 48px 70px', gap: 8, alignItems: 'center', padding: '4px 0' }} onMouseLeave={hide}
+              <div key={r.name + r.pos} onClick={() => drill.open(plV(r.name, r.pos))} style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '110px 1fr 40px' : '150px 1fr 48px 70px', gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }} onMouseLeave={hide}
                 onMouseMove={e => show(e, [`${r.name} (${r.pos})`, `${r.pts.toFixed(1)} points in ${r.n} starts against ${who}`, `${r.avg.toFixed(1)} a game vs. ${r.usual.toFixed(1)} in all his starts (${fmt(r.lift)})`, `Started against ${who} by: ${Object.entries(r.owners).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ')}`, `Best: ${r.best.pts.toFixed(1)}, ${r.best.year} wk ${r.best.week} (${r.best.mgr})`])}>
                 <span style={{ fontSize: '12px', color: text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name} <span style={{ color: muted }}>{r.pos}</span></span>
                 <div style={{ height: 12, background: c.track, borderRadius: 2 }}><div style={{ width: `${r.pts / max * 100}%`, height: '100%', background: colorOf(main), borderRadius: '0 4px 4px 0' }} /></div>
@@ -237,7 +247,7 @@ export function Nemesis({ data, keep, victim, managers, f, colorOf, d, text, mut
         <div>
           <p style={{ ...label, color: muted }}>Biggest single games against {who}</p>
           {singles.map((x, i) => (
-            <div key={i} style={{ padding: '6px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text }}>
+            <div key={i} onClick={() => drill.open(lwg(x.g, x.week))} style={{ padding: '6px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, cursor: 'pointer' }}>
               <b>{x.p.name}</b> <span style={{ fontVariantNumeric: 'tabular-nums' }}>{x.p.pts.toFixed(1)}</span>
               <div style={{ color: muted }}>{x.g.mgr} · {x.g.type === 'REGULAR' ? `${x.g.year} wk ${x.week}` : `${x.g.year} ${x.g.round || 'consolation'}`} · {x.g.result === 1 ? `${who} won` : `${who} lost`}</div>
             </div>
@@ -251,6 +261,7 @@ export function Nemesis({ data, keep, victim, managers, f, colorOf, d, text, mut
 
 // ---- 5. Playoff heroes and costly benchings
 export function PlayoffMoments({ data, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const res = useMemo(() => playoffMoments(data, () => true), [data])
   const c = pal(d)
   const dot = m => <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: colorOf(m), marginRight: 6 }} />
@@ -260,7 +271,7 @@ export function PlayoffMoments({ data, colorOf, d, text, muted, border, effectiv
       <div>
         <p style={{ ...label, color: muted }}>Biggest playoff games</p>
         {res.heroes.slice(0, 10).map((h, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '22px 1fr 48px', gap: 6, padding: '6px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, alignItems: 'baseline' }}>
+          <div key={i} onClick={() => drill.open(lwg(h.g))} style={{ ...hot, display: 'grid', gridTemplateColumns: '22px 1fr 48px', gap: 6, padding: '6px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, alignItems: 'baseline' }}>
             <span style={{ color: muted }}>{i + 1}</span>
             <div>
               <b>{h.p.name}</b> <span style={{ color: muted }}>{h.p.pos}</span>
@@ -273,7 +284,7 @@ export function PlayoffMoments({ data, colorOf, d, text, muted, border, effectiv
       <div>
         <p style={{ ...label, color: muted }}>The bench that cost them</p>
         {res.benchings.map((b, i) => (
-          <div key={i} style={{ padding: '7px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, lineHeight: 1.45 }}>
+          <div key={i} onClick={() => drill.open(lwg(b.g))} style={{ ...hot, padding: '7px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text, lineHeight: 1.45 }}>
             <div>{dot(b.g.mgr)}<b>{b.g.mgr}</b> <span style={{ color: muted }}>{b.g.year} {b.g.round} vs {b.g.opp} · lost {b.g.total.toFixed(1)}–{b.g.oppTotal.toFixed(1)}</span>{b.g.round === 'Final' ? <span style={{ color: c.bad }}> · cost the title</span> : ''}</div>
             <div style={{ color: muted }}>Benched <span style={{ color: c.good }}>{b.swap.in.name} ({b.swap.in.pts.toFixed(1)})</span>, started <span style={{ color: c.bad }}>{b.swap.out.name} ({b.swap.out.pts.toFixed(1)})</span>{b.g.weeks.length > 1 ? `, wk ${b.week}` : ''}</div>
           </div>
@@ -287,6 +298,7 @@ export function PlayoffMoments({ data, colorOf, d, text, muted, border, effectiv
 
 // ---- 6. Boom or bust
 export function BoomBust({ data, keep, f, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [pos, setPos] = useState('RB')
   const all = useMemo(() => boomBust(data, keep), [data, keep])
@@ -308,7 +320,7 @@ export function BoomBust({ data, keep, f, colorOf, d, text, muted, border, effec
   const ticks = n => { const s = n / 4, m = 10 ** Math.floor(Math.log10(s)), st = [1, 2, 5, 10].map(k => k * m).find(k => k >= s); return Array.from({ length: Math.floor(n / st) + 1 }, (_, i) => i * st) }
   const tipOf = p => [`${p.name} (${p.pos})`, `${p.avg.toFixed(1)} a start, std dev ${p.sd.toFixed(1)} over ${p.n} starts`, `Typical range: ${p.floor.toFixed(1)} to ${p.ceil.toFixed(1)} (20th–80th percentile)`, `Started by: ${Object.entries(p.mgrs).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ')}`]
   const listRow = p => (
-    <div key={p.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: text, padding: '3px 0' }}>
+    <div key={p.name} onClick={() => drill.open(plV(p.name, p.pos))} style={{ ...hot, display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: text, padding: '3px 0' }}>
       <span>{p.name}</span><span style={{ color: muted, fontVariantNumeric: 'tabular-nums' }}>{p.floor.toFixed(0)}–{p.ceil.toFixed(0)}</span>
     </div>
   )
@@ -324,7 +336,7 @@ export function BoomBust({ data, keep, f, colorOf, d, text, muted, border, effec
           <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle" fontSize={10} fill={muted}>points per start</text>
           <text x={11} y={(T + H - B) / 2} textAnchor="middle" fontSize={10} fill={muted} transform={`rotate(-90 11 ${(T + H - B) / 2})`}>week-to-week swing (std dev)</text>
           {pts.map(p => (
-            <circle key={p.name} cx={X(p.avg)} cy={Y(p.sd)} r={hit(p) ? 5 : 3.5} fill={colorOf(p.mgr)} fillOpacity={hit(p) ? 0.9 : 0.2} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} onMouseMove={e => show(e, tipOf(p))} />
+            <circle key={p.name} cx={X(p.avg)} cy={Y(p.sd)} r={hit(p) ? 5 : 3.5} fill={colorOf(p.mgr)} fillOpacity={hit(p) ? 0.9 : 0.2} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} style={hot} onClick={() => drill.open(plV(p.name, p.pos))} onMouseMove={e => show(e, tipOf(p))} />
           ))}
           {placeLabels(pts.filter(p => (q && hit(p)) || (!q && named.has(p.name))).map(p => ({ key: p.name, x: X(p.avg), y: Y(p.sd), text: p.name })), W - R).map(l => (
             <text key={'l' + l.key} x={l.lx} y={l.ly} textAnchor={l.anchor} fontSize={10} fill={text} style={{ pointerEvents: 'none' }}>{l.text}</text>
@@ -346,6 +358,7 @@ export function BoomBust({ data, keep, f, colorOf, d, text, muted, border, effec
 
 // ---- 7. Who got the most out of a player
 export function MostOutOf({ data, keep, f, mgrFilter, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [n, setN] = useState(15)
   const all = useMemo(() => mostOutOf(data, keep), [data, keep])
@@ -366,10 +379,10 @@ export function MostOutOf({ data, keep, f, mgrFilter, colorOf, d, text, muted, b
           const lo = r.ms[r.ms.length - 1].avg, hi = r.ms[0].avg
           return (
             <g key={r.name + r.pos}>
-              <text x={LW - 10} y={y + 4} textAnchor="end" fontSize={11} fill={text}>{r.name} <tspan fill={muted}>{r.pos}</tspan></text>
+              <text x={LW - 10} y={y + 4} textAnchor="end" fontSize={11} fill={text} style={hot} onClick={() => drill.open(plV(r.name, r.pos))}>{r.name} <tspan fill={muted}>{r.pos}</tspan></text>
               <line x1={X(lo)} x2={X(hi)} y1={y} y2={y} stroke={text} strokeOpacity={0.2} strokeWidth={2} />
               {r.ms.slice().reverse().map(m => (
-                <circle key={m.mgr} cx={X(m.avg)} cy={y} r={Math.min(10, 4 + Math.sqrt(m.n))} fill={colorOf(m.mgr)} fillOpacity={mgrFilter && m.mgr !== mgrFilter ? 0.25 : 0.95} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5}
+                <circle key={m.mgr} cx={X(m.avg)} cy={y} r={Math.min(10, 4 + Math.sqrt(m.n))} fill={colorOf(m.mgr)} fillOpacity={mgrFilter && m.mgr !== mgrFilter ? 0.25 : 0.95} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} style={hot} onClick={() => drill.open(plV(r.name, r.pos))}
                   onMouseMove={e => show(e, [`${r.name} with ${m.mgr}`, `${m.avg.toFixed(1)} points a start over ${m.n} starts (${m.years.join(', ')})`, ...r.ms.map(o => `${o.mgr}: ${o.avg.toFixed(1)} (${o.n})`)])} />
               ))}
               <text x={W - 4} y={y + 4} textAnchor="end" fontSize={11} fill={text} style={{ fontVariantNumeric: 'tabular-nums' }}>{(hi - lo).toFixed(1)}</text>
@@ -386,6 +399,7 @@ export function MostOutOf({ data, keep, f, mgrFilter, colorOf, d, text, muted, b
 
 // ---- 8. Waiver and trade hits
 export function PickupHits({ data, keep, drafted, f, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const all = useMemo(() => pickups(data, keep, drafted), [data, keep, drafted])
   const q = f.q.trim().toLowerCase()
@@ -410,7 +424,7 @@ export function PickupHits({ data, keep, drafted, f, colorOf, d, text, muted, bo
         <div>
           <p style={{ ...label, color: muted }}>Best pickups (points started after)</p>
           {top.map((p, i) => (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 52px', gap: 6, padding: '6px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text }}>
+            <div key={i} onClick={() => drill.open(plV(p.name, p.pos))} style={{ ...hot, display: 'grid', gridTemplateColumns: '1fr 52px', gap: 6, padding: '6px 0', borderBottom: `1px solid ${border}`, fontSize: '12px', color: text }}>
               <div>
                 <b>{p.name}</b> <span style={{ color: muted }}>{p.pos}</span>
                 <span style={{ marginLeft: 6, fontSize: '10px', padding: '1px 5px', border: `1px solid ${p.src === 'trade' ? tradeC : border}`, color: p.src === 'trade' ? tradeC : muted }}>{p.src === 'trade' ? `trade from ${p.from}` : 'waiver / FA'}</span>
@@ -423,7 +437,7 @@ export function PickupHits({ data, keep, drafted, f, colorOf, d, text, muted, bo
         <div>
           <p style={{ ...label, color: muted }}>Points a season from in-season adds</p>
           {mgrs.map(m => (
-            <div key={m.mgr} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 40px', gap: 8, alignItems: 'center', padding: '4px 0' }} onMouseLeave={hide}
+            <div key={m.mgr} onClick={() => drill.open(mgrV(m.mgr))} style={{ ...hot, display: 'grid', gridTemplateColumns: '96px 1fr 40px', gap: 8, alignItems: 'center', padding: '4px 0' }} onMouseLeave={hide}
               onMouseMove={e => show(e, [m.mgr, `${m.s} season${m.s > 1 ? 's' : ''}`, `Waiver / FA: ${m.w.toFixed(0)} started pts a season from ${m.a.toFixed(1)} adds`, `Trades: ${m.t.toFixed(0)} started pts a season from ${m.trades} players in total`])}>
               <span style={{ fontSize: '12px', color: text }}>{m.mgr}</span>
               <div style={{ display: 'flex', height: 12, background: c.track, borderRadius: 2 }}>
@@ -447,6 +461,7 @@ export function PickupHits({ data, keep, drafted, f, colorOf, d, text, muted, bo
 
 // ---- 9. Kicker and defense: stream or hold
 export function Streaming({ data, keep, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const all = useMemo(() => streaming(data, keep), [data, keep])
   if (!all.length) return <Empty muted={muted} />
@@ -470,7 +485,7 @@ export function Streaming({ data, keep, colorOf, d, text, muted, border, effecti
           <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle" fontSize={9} fill={muted}>different {pos === 'K' ? 'kickers' : 'defenses'} started that season</text>
           <line x1={X(1)} y1={Y(my + b * (1 - mx))} x2={X(xMax - 1)} y2={Y(my + b * (xMax - 1 - mx))} stroke={text} strokeOpacity={0.35} strokeDasharray="4 3" />
           {pts.map(p => (
-            <circle key={p.year + p.mgr} cx={X(p.distinct) + ((p.year % 7) - 3) * 1.6} cy={Y(p.vs)} r={4.5} fill={colorOf(p.mgr)} fillOpacity={0.85} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.2}
+            <circle key={p.year + p.mgr} cx={X(p.distinct) + ((p.year % 7) - 3) * 1.6} cy={Y(p.vs)} r={4.5} fill={colorOf(p.mgr)} fillOpacity={0.85} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.2} style={hot} onClick={() => drill.open({ type: 'team', mgr: p.mgr, year: p.year })}
               onMouseMove={e => show(e, [`${p.mgr} ${p.year}`, `${p.distinct} different ${pos} in ${p.n} starts`, `${p.ppg.toFixed(1)} a start (${fmt(p.vs)} vs league)`, `Most used: ${p.top[0]} (${p.top[1]})`])} />
           ))}
         </svg>

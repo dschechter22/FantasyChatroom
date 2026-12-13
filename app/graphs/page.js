@@ -1,11 +1,12 @@
 'use client'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, Cell
 } from 'recharts'
 import Nav, { SYNC_EVENT } from '../../components/Nav'
+import { DrillProvider, DrillDot } from '../../components/DrillDown'
 import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
 import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
@@ -158,7 +159,7 @@ export default function GraphsPage() {
       setRosterEntries(allEntries)
     }
     load()
-  }, [reloadKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reloadKey])
 
   const allManagers = useMemo(() => {
     const seen = new Map()
@@ -331,7 +332,7 @@ export default function GraphsPage() {
   const keepLineup = useCallback(keepFor(lineupFilter), [lineupFilter.mgr, lineupFilter.from, lineupFilter.to, slugOfName])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const keepPlayer = useCallback(keepFor(playerFilter), [playerFilter.mgr, playerFilter.from, playerFilter.to, slugOfName])
-  const keepPlayerYears = useCallback(g => inYears(playerFilter, g.year), [playerFilter.from, playerFilter.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keepPlayerYears = useCallback(g => inYears(playerFilter, g.year), [playerFilter.from, playerFilter.to])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const keepDraft = useCallback(keepFor(draftFilter), [draftFilter.mgr, draftFilter.from, draftFilter.to, slugOfName])
   const draftedBy = useMemo(() => {
@@ -428,6 +429,11 @@ export default function GraphsPage() {
     }))
   }, [draftPicks, matchups, teamsMap])
 
+  const drillRef = useRef({ open: () => {} })
+  const drillData = useMemo(() => ({
+    teams, matchups, playoffMatchups, weekly, power: allTimePower, picks: allDraftPicks, mgrOf, lineup, lw: lineupWeekly, rosterEntries, colorOf: managerColor,
+  }), [teams, matchups, playoffMatchups, weekly, allTimePower, allDraftPicks, mgrOf, lineup, lineupWeekly, rosterEntries])
+
   if (!mounted || teams.length === 0) return (
     <div style={{ background: bg, minHeight: '100vh', color: text, fontFamily: "'Inter', sans-serif" }}>
       <Nav />
@@ -448,6 +454,7 @@ export default function GraphsPage() {
   }
 
   const cardTheme = { muted, chartBg, effectiveMobile, border }
+  const drillTheme = { d, text, muted, border, bg, effectiveMobile }
 
   const selectStyle = {
     background: cardBg, border: `1px solid ${border}`, color: text,
@@ -491,6 +498,7 @@ export default function GraphsPage() {
   const chartHeight = effectiveMobile ? 260 : 340
 
   return (
+    <DrillProvider data={drillData} theme={drillTheme} apiRef={drillRef}>
     <div style={{ background: bg, minHeight: '100vh', color: text, fontFamily: "'Inter', sans-serif" }}>
       <Nav />
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: effectiveMobile ? '90px 16px 60px' : '120px 24px 80px' }}>
@@ -499,7 +507,7 @@ export default function GraphsPage() {
           <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? '36px' : 'clamp(40px, 6vw, 72px)', fontWeight: '400', letterSpacing: '-0.02em', marginBottom: '8px' }}>
             Graphs
           </h1>
-          <p style={{ color: muted, fontSize: '13px' }}>League trends across {allYears.length} seasons</p>
+          <p style={{ color: muted, fontSize: '13px' }}>League trends across {allYears.length} seasons · click any bar, dot, cell or row for the full breakdown</p>
         </div>
 
         <div style={{ display: 'flex', gap: effectiveMobile ? '2px' : '8px', flexWrap: 'wrap', borderBottom: `1px solid ${border}`, marginBottom: '36px' }}>
@@ -562,7 +570,7 @@ export default function GraphsPage() {
               <Tooltip contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
-                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
+                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={<DrillDot r={3} to={p => ({ type: 'team', mgr: slug, year: Number(p.year) })} />} activeDot={<DrillDot r={5} active to={p => ({ type: 'team', mgr: slug, year: Number(p.year) })} />} name={name} connectNulls />
               ))}
             </LineChart>
           </ResponsiveContainer>
@@ -578,7 +586,7 @@ export default function GraphsPage() {
               <Tooltip contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
-                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
+                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={<DrillDot r={3} to={p => ({ type: 'team', mgr: slug, year: Number(p.year) })} />} activeDot={<DrillDot r={5} active to={p => ({ type: 'team', mgr: slug, year: Number(p.year) })} />} name={name} connectNulls />
               ))}
             </LineChart>
           </ResponsiveContainer>
@@ -594,7 +602,7 @@ export default function GraphsPage() {
               <Tooltip contentStyle={tooltipStyle} formatter={(val) => [val > 0 ? `+${val}` : val, 'Luck']} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
-                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
+                <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={<DrillDot r={3} to={p => ({ type: 'team', mgr: slug, year: Number(p.year) })} />} activeDot={<DrillDot r={5} active to={p => ({ type: 'team', mgr: slug, year: Number(p.year) })} />} name={name} connectNulls />
               ))}
             </LineChart>
           </ResponsiveContainer>
@@ -660,7 +668,7 @@ export default function GraphsPage() {
         {/* Chart 3: Position PPG */}
         <ChartCard t={cardTheme} title="Average PPG by Position" subtitle="How scoring has shifted across positions over the years">
           <ResponsiveContainer width="100%" height={chartHeight}>
-            <LineChart data={positionPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+            <LineChart data={positionPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }} style={{ cursor: 'pointer' }} onClick={st => st?.activeLabel != null && drillRef.current.open({ type: 'season', year: Number(st.activeLabel) })}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -732,7 +740,7 @@ export default function GraphsPage() {
                 <XAxis dataKey="slot" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
                 <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[1, 'dataMax']} label={{ value: 'Avg place', angle: -90, position: 'insideLeft', fill: muted, fontSize: 10 }} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(val, name, props) => [`${val} (${props.payload.n} seasons)`, 'Avg final place']} />
-                <Bar dataKey="avgPlace" name="Avg final place" radius={[2, 2, 0, 0]}>
+                <Bar dataKey="avgPlace" name="Avg final place" radius={[2, 2, 0, 0]} style={{ cursor: 'pointer' }} onClick={e => e?.slot && drillRef.current.open({ type: 'slot', slot: Number(String(e.slot).replace('#', '')) })}>
                   {slotStandingData.map((entry, i) => {
                     const median = slotStandingData.reduce((s, d) => s + d.avgPlace, 0) / slotStandingData.length
                     return <Cell key={i} fill={entry.avgPlace < median ? '#34A853' : '#EA4335'} />
@@ -800,7 +808,7 @@ export default function GraphsPage() {
         {/* Chart 1: League avg PPG */}
         <ChartCard t={cardTheme} title="League Average PPG" subtitle="Mean score per game across all teams each season">
           <ResponsiveContainer width="100%" height={chartHeight}>
-            <LineChart data={leagueAvgPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+            <LineChart data={leagueAvgPPG} margin={{ top: 8, right: 16, left: 0, bottom: 0 }} style={{ cursor: 'pointer' }} onClick={st => st?.activeLabel != null && drillRef.current.open({ type: 'season', year: Number(st.activeLabel) })}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
@@ -837,7 +845,7 @@ export default function GraphsPage() {
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={tooltipStyle} />
-              <Bar dataKey="variance" fill={d ? '#4285F4' : '#1e3a8a'} name="Std Dev" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="variance" fill={d ? '#4285F4' : '#1e3a8a'} name="Std Dev" radius={[2, 2, 0, 0]} style={{ cursor: 'pointer' }} onClick={e => e?.year != null && drillRef.current.open(varianceManager === 'all' ? { type: 'season', year: Number(e.year) } : { type: 'team', mgr: varianceManager, year: Number(e.year) })} />
             </BarChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -845,5 +853,6 @@ export default function GraphsPage() {
         </>}
       </div>
     </div>
+    </DrillProvider>
   )
 }

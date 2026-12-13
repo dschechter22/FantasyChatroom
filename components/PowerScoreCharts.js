@@ -4,6 +4,7 @@
 // for that team's inputs.
 import { useState } from 'react'
 import { buildPowerIndex } from '../lib/powerScore'
+import { useDrill } from './DrillDown'
 
 // One row per team-season with everything the charts and tooltip show.
 export function powerRows(teams, matchups) {
@@ -66,6 +67,7 @@ export function PowerLegend({ d, muted, text, current, managers }) {
 }
 
 export default function PowerScoreChart({ variant, rows, selected, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+  const drill = useDrill()
   const [hover, setHover] = useState(null)
   if (!rows?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
   const pal = palette(d)
@@ -98,7 +100,7 @@ export default function PowerScoreChart({ variant, rows, selected, colorOf, d, e
       <g key={r.id}>
         <circle cx={x} cy={y} r={(big ? rad + 1 : rad) + (on ? 3 : 0)} fill={fillOf(r)} stroke={ringOf(r)} strokeWidth={big ? 2.5 : 2} />
         <circle cx={x} cy={y} r={rad + 6} fill="transparent" style={{ cursor: 'pointer' }}
-          onMouseEnter={show} onMouseMove={show} onClick={show} onMouseLeave={() => setHover(null)} />
+          onMouseEnter={show} onMouseMove={show} onClick={() => drill.open({ type: 'team', id: r.id })} onMouseLeave={() => setHover(null)} />
       </g>
     )
   }
@@ -241,6 +243,7 @@ function TeamTip({ r, x, y, pick, text, muted, gridColor, surface }) {
 
 // ── Career arcs: one small chart per manager, power score by season ──
 export function ManagerArcs({ rows, managers, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+  const drill = useDrill()
   const [hover, setHover] = useState(null)
   if (!rows?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
   const pal = palette(d)
@@ -293,7 +296,7 @@ export function ManagerArcs({ rows, managers, colorOf, d, effectiveMobile, text,
                   <g key={r.id}>
                     <circle cx={X(r.year)} cy={Y(r.score)} r={big ? 4.5 : 3.5} fill={colorOf(p.slug)} stroke={r.champ ? pal.champ : r.current ? text : surface} strokeWidth={big ? 2 : 1.5} />
                     <circle cx={X(r.year)} cy={Y(r.score)} r={10} fill="transparent" style={{ cursor: 'pointer' }}
-                      onMouseEnter={show} onMouseMove={show} onClick={show} onMouseLeave={() => setHover(null)} />
+                      onMouseEnter={show} onMouseMove={show} onClick={() => drill.open({ type: 'team', id: r.id })} onMouseLeave={() => setHover(null)} />
                   </g>
                 )
               })}
@@ -309,6 +312,7 @@ export function ManagerArcs({ rows, managers, colorOf, d, effectiveMobile, text,
 // ── Draft slot vs power score: does an early first-round pick help? ──
 // picks: [{ season, manager_name, pick_in_round }] (first round only).
 export function DraftSlotChart({ rows, picks, selected, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+  const drill = useDrill()
   const [hover, setHover] = useState(null)
   if (!rows?.length || !picks?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
   const pal = palette(d)
@@ -377,7 +381,7 @@ export function DraftSlotChart({ rows, picks, selected, colorOf, d, effectiveMob
             <g key={q.r.id}>
               <circle cx={x} cy={y} r={(big ? rad + 1 : rad) + (hover?.q.r.id === q.r.id ? 3 : 0)} fill={fillOf(q)} stroke={big ? pal.champ : surface} strokeWidth={big ? 2.5 : 2} />
               <circle cx={x} cy={y} r={rad + 6} fill="transparent" style={{ cursor: 'pointer' }}
-                onMouseEnter={show} onMouseMove={show} onClick={show} onMouseLeave={() => setHover(null)} />
+                onMouseEnter={show} onMouseMove={show} onClick={() => drill.open({ type: 'team', id: q.r.id })} onMouseLeave={() => setHover(null)} />
             </g>
           )
         })}

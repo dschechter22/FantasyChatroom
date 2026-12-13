@@ -1,6 +1,7 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
 import { normName } from '../lib/lineupHistory'
+import { useDrill } from './DrillDown'
 
 // Charts built from the weekly-lineup history (2019 on): where a team's
 // started points came from.
@@ -64,6 +65,7 @@ export function teamSources(lineup, powerRows, picks, mgrOf) {
 
 // ---- 3. Drafted vs. picked up
 export function DraftedVsAdded({ sources, f, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const pts = sources.filter(t => t.hasDraft && inRange(f, t.row.year) && (f.mgr === 'all' || t.row.slug === f.mgr))
     .map(t => ({ ...t, pct: t.drafted / t.started * 100 }))
@@ -108,14 +110,14 @@ export function DraftedVsAdded({ sources, f, colorOf, d, text, muted, border, ef
           {line && <line x1={X(line[0][0])} y1={Y(line[0][1])} x2={X(line[1][0])} y2={Y(line[1][1])} stroke={text} strokeOpacity={0.35} strokeDasharray="5 4" />}
           {pts.map(p => (
             <circle key={p.row.id} cx={X(p.pct)} cy={Y(p.row.score)} r={p.row.champ ? 7 : 5.5} fill={colorOf(p.row.slug)} fillOpacity={0.9}
-              stroke={p.row.champ ? (d ? '#d28e05' : '#f2a600') : (d ? '#252b39' : '#ede9e2')} strokeWidth={p.row.champ ? 3 : 1.5}
+              stroke={p.row.champ ? (d ? '#d28e05' : '#f2a600') : (d ? '#252b39' : '#ede9e2')} strokeWidth={p.row.champ ? 3 : 1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: p.row.id })}
               onMouseMove={e => show(e, [`${p.row.name} ${p.row.year}${p.row.champ ? ' 🏆' : ''}`, `${p.pct.toFixed(0)}% of started points from own picks`, `power score ${p.row.score.toFixed(1)} · ${p.row.w}-${p.row.l}${p.row.result ? ` · ${p.row.result}` : ''}`, `drafted: ${top(p, true)}`, `added: ${top(p, false)}`])} />
           ))}
         </svg>
         <div>
           <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>Share from own picks, by manager</p>
           {mgrs.map(m => (
-            <div key={m.slug} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 40px', gap: '8px', alignItems: 'center', padding: '4px 0' }}>
+            <div key={m.slug} onClick={() => drill.open({ type: 'manager', slug: m.slug })} style={{ cursor: 'pointer', display: 'grid', gridTemplateColumns: '96px 1fr 40px', gap: '8px', alignItems: 'center', padding: '4px 0' }}>
               <span style={{ fontSize: '12px', color: text }}>{m.name}</span>
               <div style={{ position: 'relative', height: 12, background: d ? 'rgba(255,255,255,0.07)' : 'rgba(13,33,82,0.08)', borderRadius: 2 }}>
                 <div style={{ width: `${m.pct}%`, height: '100%', background: colorOf(m.slug), borderRadius: '0 4px 4px 0' }} />
@@ -138,6 +140,7 @@ export function DraftedVsAdded({ sources, f, colorOf, d, text, muted, border, ef
 
 // ---- 4. Roster build by position
 export function RosterBuild({ sources, f, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [showN, setShowN] = useState(10)
   // per team-season: started PPG from each position vs. that season's league average for the position
@@ -182,7 +185,7 @@ export function RosterBuild({ sources, f, colorOf, d, text, muted, border, effec
               {[lo, 0, hi].map(v => <text key={v} x={X(v)} y={H - 10} textAnchor="middle" fontSize={8} fill={muted}>{v === 0 ? 'avg' : signed(v).replace('.0', '')}</text>)}
               {pts.map(t => (
                 <circle key={t.row.id} cx={X(t.vs[p])} cy={Y(t.row.score)} r={3.5} fill={colorOf(t.row.slug)} fillOpacity={0.8}
-                  stroke={t.row.champ ? (d ? '#d28e05' : '#f2a600') : 'none'} strokeWidth={2}
+                  stroke={t.row.champ ? (d ? '#d28e05' : '#f2a600') : 'none'} strokeWidth={2} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: t.row.id })}
                   onMouseMove={e => show(e, [`${t.row.name} ${t.row.year}${t.row.champ ? ' 🏆' : ''}`, `${p} points ${signed(t.vs[p])} vs. league avg`, `${p} share of started points: ${t.share[p].toFixed(1)}%`, `power score ${t.row.score.toFixed(1)}`])} />
               ))}
             </svg>
@@ -194,7 +197,7 @@ export function RosterBuild({ sources, f, colorOf, d, text, muted, border, effec
         {POS.map(p => <span key={p}><span style={{ display: 'inline-block', width: 10, height: 10, background: posColor[p], marginRight: 5, verticalAlign: -1 }} />{p}</span>)}
       </div>
       {sorted.slice(0, showN).map(t => (
-        <div key={t.row.id} style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '170px 1fr 44px', gap: effectiveMobile ? '3px' : '10px', alignItems: 'center', padding: '4px 0' }}>
+        <div key={t.row.id} onClick={() => drill.open({ type: 'team', id: t.row.id })} style={{ cursor: 'pointer', display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '170px 1fr 44px', gap: effectiveMobile ? '3px' : '10px', alignItems: 'center', padding: '4px 0' }}>
           <span style={{ fontSize: '12px', color: text }}>
             <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(t.row.slug), marginRight: 6 }} />
             {t.row.year} {t.row.name}{t.row.champ ? ' 🏆' : ''}

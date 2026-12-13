@@ -1,6 +1,7 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
 import { matchesFilters, inYears } from './PlayerFilters'
+import { useDrill } from './DrillDown'
 
 const ordinal = n => {
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100
@@ -33,6 +34,7 @@ export const PATH_SORTS = [
 ]
 
 export default function PlayerPaths({ paths, years, f, sort, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const [showN, setShowN] = useState(15)
   const [tip, setTip] = useState(null)
   const box = useRef(null)
@@ -97,7 +99,7 @@ export default function PlayerPaths({ paths, years, f, sort, colorOf, d, text, m
             const pts = p.stops.map(s => ({ ...s, x: LW + cols.indexOf(s.year) * cw + cw / 2 }))
             return (
               <g key={p.pid}>
-                <text x={LW - 10} y={y + 1} textAnchor="end" fontSize={effectiveMobile ? 12 : 12} fill={text}>{p.name}</text>
+                <text x={LW - 10} y={y + 1} textAnchor="end" fontSize={effectiveMobile ? 12 : 12} fill={text} style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => drill.open({ type: 'player', name: p.name, pos: p.pos })}>{p.name}</text>
                 <text x={LW - 10} y={y + 12} textAnchor="end" fontSize={effectiveMobile ? 9 : 9} fill={muted}>{p.pos} · {sub(p)}</text>
                 {pts.slice(1).map((s, i) => {
                   const a = pts[i]
@@ -108,7 +110,7 @@ export default function PlayerPaths({ paths, years, f, sort, colorOf, d, text, m
                 {pts.map(s => (
                   <circle key={s.year} cx={s.x} cy={y} r={effectiveMobile ? 6 : 7.5} fill={colorOf(s.slug)} stroke={surface} strokeWidth={2}
                     opacity={f.mgr !== 'all' && s.slug !== f.mgr ? 0.35 : 1}
-                    style={{ cursor: 'default' }}
+                    style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'player', name: p.name, pos: p.pos })}
                     onMouseMove={e => show(e, [`${p.name} · ${s.year}`, `on ${s.mgr}'s roster`, `team: ${s.w}-${s.l}${s.fin ? `, finished ${ordinal(s.fin)}` : ' (in progress)'}${s.res ? ` · ${s.res}` : ''}`])} />
                 ))}
               </g>

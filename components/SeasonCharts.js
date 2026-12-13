@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
+import { useDrill } from './DrillDown'
 
 // Charts about standings and playoffs. Inputs share one shape:
 //   weeks: weeklyRows(...) from WeeklyCharts (one row per team per played regular-season week)
@@ -84,6 +85,7 @@ const greenRamp = (v, d) => {
 
 // ---- 1. Comeback odds: record after week N -> playoff / title rate
 export function ComebackOdds({ weeks, teams, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [era, setEra] = useState('current')
   const [metric, setMetric] = useState('po')
@@ -153,7 +155,7 @@ export function ComebackOdds({ weeks, teams, colorOf, d, text, muted, border, ef
                   const here = liveAt[`${n}|${w}`] || []
                   const x = LW + w * cs
                   return (
-                    <g key={w} onMouseMove={e => show(e, c
+                    <g key={w} style={{ cursor: c || here.length ? 'pointer' : 'default' }} onClick={() => (c || here.length) && drill.open({ type: 'record', n, w, years })} onMouseMove={e => show(e, c
                       ? [`${w}-${n - w} after week ${n}`, `${c.n} team${c.n === 1 ? '' : 's'}: ${c.po} made playoffs (${pct(c.po / c.n)}), ${c.ch} won the title (${pct(c.ch / c.n)})`,
                         ...(here.length ? [`Now: ${here.map(r => r.mgr).join(', ')}`] : []),
                         ...(c.ex.length ? [`e.g. ${c.ex.join(', ')}`] : [])]
@@ -198,6 +200,7 @@ export function ComebackOdds({ weeks, teams, colorOf, d, text, muted, border, ef
 
 // ---- 2. Playoff performance
 export function PlayoffPerformance({ playoffMatchups, weeks, teams, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const teamById = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams])
   const data = useMemo(() => {
@@ -279,7 +282,7 @@ export function PlayoffPerformance({ playoffMatchups, weeks, teams, colorOf, d, 
         {rows.map((r, i) => {
           const y = 20 + i * rh, wdt = Math.abs(r.delta) / mx * (half - 60)
           return (
-            <g key={r.slug} onMouseMove={e => show(e, [r.name, `${r.apps} playoff trip${r.apps === 1 ? '' : 's'}, ${r.w}-${r.l} in playoff games`, `playoff PPG ${signed(r.delta)} vs. their regular season`, `${r.finals} final${r.finals === 1 ? '' : 's'}, ${r.titles} title${r.titles === 1 ? '' : 's'}`])}>
+            <g key={r.slug} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'manager', slug: r.slug })} onMouseMove={e => show(e, [r.name, `${r.apps} playoff trip${r.apps === 1 ? '' : 's'}, ${r.w}-${r.l} in playoff games`, `playoff PPG ${signed(r.delta)} vs. their regular season`, `${r.finals} final${r.finals === 1 ? '' : 's'}, ${r.titles} title${r.titles === 1 ? '' : 's'}`])}>
               <text x={LW - 10} y={y + 13} textAnchor="end" fontSize={11} fill={text}>{r.name}</text>
               <rect x={r.delta >= 0 ? cx + 1 : cx - 1 - wdt} y={y + 3} width={Math.max(wdt, 0.5)} height={14} rx={2} fill={r.delta >= 0 ? hi : lo} />
               <text x={r.delta >= 0 ? cx + wdt + 6 : cx - wdt - 6} y={y + 14} textAnchor={r.delta >= 0 ? 'start' : 'end'} fontSize={10} fill={muted}>{signed(r.delta)}</text>
@@ -295,7 +298,7 @@ export function PlayoffPerformance({ playoffMatchups, weeks, teams, colorOf, d, 
           <table style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead><tr><td style={th}>Seed</td><td style={{ ...th, textAlign: 'right' }}>Titles</td><td style={{ ...th, textAlign: 'right' }}>Finals</td><td style={{ ...th, textAlign: 'right' }}>Avg finish</td></tr></thead>
             <tbody>{seeds.map(s => (
-              <tr key={s.seed}>
+              <tr key={s.seed} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'seed', seed: s.seed })}>
                 <td style={td}>{ordinal(s.seed)} <span style={{ color: muted }}>({s.n})</span></td>
                 <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{s.titles} <span style={{ color: muted, marginLeft: 4 }}>({pct(s.titles / s.n)})</span></td>
                 <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{s.finals}</td>
@@ -308,7 +311,7 @@ export function PlayoffPerformance({ playoffMatchups, weeks, teams, colorOf, d, 
           <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>Biggest seed upsets</p>
           <table style={{ borderCollapse: 'collapse', width: '100%' }}>
             <tbody>{upsets.slice(0, 8).map((u, i) => (
-              <tr key={i}>
+              <tr key={i} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'game', tid: u.win.id, week: u.week, playoff: true })}>
                 <td style={{ ...td, color: muted }}>{u.year}</td>
                 <td style={td}>
                   <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(u.win.manager?.slug), marginRight: 5 }} />
@@ -331,6 +334,7 @@ export function PlayoffPerformance({ playoffMatchups, weeks, teams, colorOf, d, 
 
 // ---- 7. Standings race: rank by record each week
 export function StandingsRace({ weeks, teams, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const years = useMemo(() => [...new Set(weeks.map(w => w.year))].sort((a, b) => b - a), [weeks])
   const [year, setYear] = useState(null)
@@ -380,7 +384,7 @@ export function StandingsRace({ weeks, teams, colorOf, d, text, muted, border, e
           const hot = hover === l.tid, dim = hover && !hot
           const last = l.pts[l.pts.length - 1], first = l.pts[0]
           return (
-            <g key={l.tid} opacity={dim ? 0.18 : 1} onMouseMove={e => { setHover(l.tid); show(e, [`${l.mgr} · ${y}`, `${ordinal(last.rank)} after week ${last.n} (${last.w}-${last.l})`, `best ${ordinal(Math.min(...l.pts.map(p => p.rank)))}, worst ${ordinal(Math.max(...l.pts.map(p => p.rank)))}`, ...(l.t?.playoff_result ? [`finished: ${l.t.playoff_result}`] : [])]) }}>
+            <g key={l.tid} opacity={dim ? 0.18 : 1} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: l.tid })} onMouseMove={e => { setHover(l.tid); show(e, [`${l.mgr} · ${y}`, `${ordinal(last.rank)} after week ${last.n} (${last.w}-${last.l})`, `best ${ordinal(Math.min(...l.pts.map(p => p.rank)))}, worst ${ordinal(Math.max(...l.pts.map(p => p.rank)))}`, ...(l.t?.playoff_result ? [`finished: ${l.t.playoff_result}`] : [])]) }}>
               <path d={'M' + l.pts.map(p => `${X(p.n)},${Y(p.rank)}`).join('L')} fill="none" stroke={colorOf(l.slug)} strokeWidth={hot ? 4 : 2.5} strokeLinejoin="round" />
               {l.pts.map(p => <circle key={p.n} cx={X(p.n)} cy={Y(p.rank)} r={hot ? 4 : 3} fill={colorOf(l.slug)} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} />)}
               <text x={L - 8} y={Y(first.rank) + 4} textAnchor="end" fontSize={11} fill={text}>{l.mgr}</text>
@@ -407,6 +411,7 @@ const corr = (a, b) => {
 
 // ---- 9. When the standings stop lying
 export function StandingsSignal({ weeks, teams, d, text, muted, border, effectiveMobile, colorOf }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [pick, setPick] = useState(5)
   const done = useMemo(() => completedYears(teams), [teams])
@@ -482,7 +487,7 @@ export function StandingsSignal({ weeks, teams, d, text, muted, border, effectiv
             <line x1={SX(0)} y1={SY(0)} x2={SX(1)} y2={SY(1)} stroke={text} strokeOpacity={0.25} strokeDasharray="3 3" />
             <text x={(L + W - R) / 2} y={H - 3} textAnchor="middle" fontSize={9} fill={muted}>all-play % through week {sel.n}</text>
             {sel.ap.map((v, i) => (
-              <circle key={i} cx={SX(v)} cy={SY(sel.post[i])} r={4} fill={colorOf(sel.who[i]?.manager?.slug)} fillOpacity={0.8} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1}
+              <circle key={i} cx={SX(v)} cy={SY(sel.post[i])} r={4} style={{ cursor: 'pointer' }} onClick={() => sel.who[i] && drill.open({ type: 'team', id: sel.who[i].id })} fill={colorOf(sel.who[i]?.manager?.slug)} fillOpacity={0.8} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1}
                 onMouseMove={e => show(e, [`${sel.who[i]?.manager?.name} ${sel.who[i]?.season?.year}`, `all-play through week ${sel.n}: ${pct(v)}`, `rest of season: ${pct(sel.post[i])}`, `finished ${sel.who[i]?.final_standing ? ordinal(sel.who[i].final_standing) : '—'}`])} />
             ))}
           </svg>
@@ -500,6 +505,7 @@ export function StandingsSignal({ weeks, teams, d, text, muted, border, effectiv
 
 // ---- 10. Championship DNA
 export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const done = useMemo(() => completedYears(teams), [teams])
   const teamById = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams])
@@ -570,12 +576,12 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
                 const same = fixed ? arr.slice(0, idx).filter(o => o[k] === i[k]).length : (i.year * 7 + i.rank) % 9
                 const off = fixed ? (same % 2 ? 1 : -1) * (8 + Math.floor(same / 2) * 4) : (same - 4) * 1.1
                 return (
-                <circle key={i.id} cx={X(i[k])} cy={y + off} r={3} fill={muted} fillOpacity={0.35}
+                <circle key={i.id} cx={X(i[k])} cy={y + off} r={3} fill={muted} fillOpacity={0.35} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: i.id })}
                   onMouseMove={e => show(e, [`${i.name} ${i.year}`, `${label}: ${fmt(i[k])}`, i.t.playoff_result || `finished ${i.t.final_standing ? ordinal(i.t.final_standing) : '—'}`])} />
                 )
               })}
               {champs.filter(i => i[k] != null).map(i => (
-                <circle key={i.id} cx={X(i[k])} cy={y} r={6} fill={d ? '#d28e05' : '#f2a600'} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5}
+                <circle key={i.id} cx={X(i[k])} cy={y} r={6} fill={d ? '#d28e05' : '#f2a600'} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: i.id })}
                   onMouseMove={e => show(e, [`🏆 ${i.name} ${i.year}`, `${label}: ${fmt(i[k])}`])} />
               ))}
               {items.filter(i => !i.done && i[k] != null && i.id !== sel?.id).map(i => (
@@ -583,7 +589,7 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
                   onClick={() => setPick(i.slug)} onMouseMove={e => show(e, [`${i.name} ${i.year} (now)`, `${label}: ${fmt(i[k])}`, 'Click to focus this team'])} />
               ))}
               {sel && sel[k] != null && (
-                <g style={{ pointerEvents: 'none' }}>
+                <g style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: sel.id })}>
                   <circle cx={X(sel[k])} cy={y} r={8} fill={d ? '#252b39' : '#fff'} stroke={colorOf(sel.slug)} strokeWidth={3.5} />
                   <text x={Math.min(W - R - 30, Math.max(L + 30, X(sel[k])))} y={y - 22} textAnchor="middle" fontSize={11} fontWeight={600} fill={text}>{sel.name} {fmt(sel[k])}</text>
                 </g>

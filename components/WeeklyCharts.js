@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
+import { useDrill } from './DrillDown'
 
 const isPlayed = m => m.home_score != null && m.away_score != null && (m.home_score > 0 || m.away_score > 0)
 const ordinal = n => {
@@ -76,6 +77,7 @@ const divColor = (v, pal) => {
 
 // ---- Weekly heatmap: one row per manager, one cell per week of their career
 export function WeeklyHeatmap({ weeks, managers, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const pal = ramp(d)
   const years = [...new Set(weeks.map(w => w.year))].sort((a, b) => a - b)
@@ -103,7 +105,7 @@ export function WeeklyHeatmap({ weeks, managers, d, text, muted, border, effecti
               <g key={slug}>
                 <text x={LW - 8} y={y0 + 12} textAnchor="end" fontSize={11} fill={text}>{name}</text>
                 {mine.map(w => (
-                  <rect key={`${w.year}-${w.week}`} x={xs[w.year] + (w.week - 1) * cw} y={y0} width={cw - 1} height={15} fill={divColor(w.vs, pal)}
+                  <rect key={`${w.year}-${w.week}`} x={xs[w.year] + (w.week - 1) * cw} y={y0} width={cw - 1} height={15} fill={divColor(w.vs, pal)} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'game', tid: w.tid, week: w.week })}
                     onMouseMove={e => show(e, [`${name} · ${w.year} week ${w.week}`, `${w.s.toFixed(1)} vs ${w.o.toFixed(1)} · ${w.win ? 'W' : 'L'}`, `${signed(w.vs)} vs league avg · ${ordinal(w.rank)} of ${w.n}`])} />
                 ))}
                 {champYears.map(y => <rect key={y} x={xs[y]} y={y0 + 16.5} width={maxW[y] * cw - 1} height={2.5} fill={d ? '#d28e05' : '#f2a600'} />)}
@@ -126,6 +128,7 @@ export function WeeklyHeatmap({ weeks, managers, d, text, muted, border, effecti
 
 // ---- Bad-luck weeks: top-3 scores that lost vs bottom-3 scores that won
 export function LuckWeeks({ weeks, managers, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const slugs = new Set(managers.map(([s]) => s))
   const pool = weeks.filter(w => slugs.has(w.slug))
@@ -148,7 +151,7 @@ export function LuckWeeks({ weeks, managers, colorOf, d, text, muted, border, ef
       <table style={{ borderCollapse: 'collapse', width: '100%' }}>
         <tbody>
           {list(arr, w => (
-            <tr key={`${w.tid}-${w.week}`}>
+            <tr key={`${w.tid}-${w.week}`} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'game', tid: w.tid, week: w.week })}>
               <td style={td}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: colorOf(w.slug), marginRight: 6 }} />{w.mgr}</td>
               <td style={{ ...td, color: muted }}>{w.year} wk {w.week}</td>
               <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.s.toFixed(1)}-{w.o.toFixed(1)}</td>
@@ -171,9 +174,9 @@ export function LuckWeeks({ weeks, managers, colorOf, d, text, muted, border, ef
           return (
             <g key={r.slug}>
               <text x={LW - 10} y={y + 13} textAnchor="end" fontSize={11} fill={text}>{r.name}</text>
-              <rect x={cx - 1 - sc(r.u.length)} y={y + 3} width={Math.max(sc(r.u.length), 0.01)} height={14} rx={2} fill={lo}
+              <rect x={cx - 1 - sc(r.u.length)} y={y + 3} width={Math.max(sc(r.u.length), 0.01)} height={14} rx={2} fill={lo} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'manager', slug: r.slug })}
                 onMouseMove={e => show(e, [`${r.name} · ${r.u.length} unlucky loss${r.u.length === 1 ? '' : 'es'}`, ...detail(r.u)])} />
-              <rect x={cx + 1} y={y + 3} width={Math.max(sc(r.l.length), 0.01)} height={14} rx={2} fill={hi}
+              <rect x={cx + 1} y={y + 3} width={Math.max(sc(r.l.length), 0.01)} height={14} rx={2} fill={hi} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'manager', slug: r.slug })}
                 onMouseMove={e => show(e, [`${r.name} · ${r.l.length} lucky win${r.l.length === 1 ? '' : 's'}`, ...detail(r.l)])} />
               {r.u.length > 0 && <text x={cx - sc(r.u.length) - 6} y={y + 14} textAnchor="end" fontSize={10} fill={muted}>{r.u.length}</text>}
               {r.l.length > 0 && <text x={cx + sc(r.l.length) + 6} y={y + 14} fontSize={10} fill={muted}>{r.l.length}</text>}
@@ -194,6 +197,7 @@ export function LuckWeeks({ weeks, managers, colorOf, d, text, muted, border, ef
 
 // ---- All-play race: running all-play % by week, one panel per season
 export function AllPlayRace({ weeks, selected, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [hover, setHover] = useState(null)
   const seasons = useMemo(() => {
@@ -243,7 +247,7 @@ export function AllPlayRace({ weeks, selected, colorOf, d, text, muted, border, 
                 <path key={l.tid} d={'M' + l.pts.map(([w, v]) => `${X(w)},${Y(v)}`).join('L')} fill="none"
                   stroke={on ? colorOf(l.slug) : faded} strokeLinejoin="round"
                   strokeWidth={hot ? 3.4 : l.champ && on ? 3 : 1.6}
-                  strokeOpacity={hover && !hot ? 0.15 : on ? (l.champ ? 1 : 0.8) : 1}
+                  strokeOpacity={hover && !hot ? 0.15 : on ? (l.champ ? 1 : 0.8) : 1} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: l.tid })}
                   onMouseMove={e => { setHover(l.tid); show(e, [`${l.mgr} · ${year}${l.champ ? ' · Champion' : ''}`, `all-play ${(last[1] * 100).toFixed(1)}% after week ${last[0]}`, `record ${l.ws[0].w}-${l.ws[0].l}${l.ws[0].res ? ` · ${l.ws[0].res}` : ''}`]) }} />
               )
             })}
@@ -266,6 +270,7 @@ const STREAK_TYPES = [
   ['cold', 'Below-average weeks', w => w.vs <= 0],
 ]
 export function Streaks({ weeks, managers, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [type, setType] = useState('win')
   const [, label, test] = STREAK_TYPES.find(t => t[0] === type)
@@ -309,7 +314,7 @@ export function Streaks({ weeks, managers, colorOf, d, text, muted, border, effe
           <div style={{ fontSize: '12px', color: text }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(r.slug), marginRight: 6 }} />{r.name}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div style={{ display: 'flex', gap: '2px', flex: 1 }}>
-              {r.games.map((g, k) => <div key={k} style={{ flex: `0 0 calc(${100 / mx}% - 2px)`, height: 14, background: colorOf(r.slug), opacity: 0.85, borderRadius: k === r.games.length - 1 ? '0 4px 4px 0' : 0 }} />)}
+              {r.games.map((g, k) => <div key={k} title={`${g.year} wk ${g.week}: ${g.s.toFixed(1)}-${g.o.toFixed(1)}`} onClick={() => drill.open({ type: 'game', tid: g.tid, week: g.week })} style={{ cursor: 'pointer', flex: `0 0 calc(${100 / mx}% - 2px)`, height: 14, background: colorOf(r.slug), opacity: 0.85, borderRadius: k === r.games.length - 1 ? '0 4px 4px 0' : 0 }} />)}
             </div>
             <span style={{ fontSize: '13px', color: text, fontVariantNumeric: 'tabular-nums', minWidth: 22, textAlign: 'right' }}>{r.games.length}</span>
           </div>

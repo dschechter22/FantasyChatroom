@@ -1,6 +1,7 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
 import { matchesFilters } from './PlayerFilters'
+import { useDrill } from './DrillDown'
 
 // Draft picks use their own manager labels (e.g. "JM" for "JM/Cameron").
 // Map them onto the league's manager slugs and display names.
@@ -44,6 +45,7 @@ const mix = (a, b, t) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).
 
 // ---- Manager x NFL team grid
 export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [mode, setMode] = useState('affinity')
   const { cells, cols, rows, lgShare, mgrTotal } = useMemo(() => {
@@ -110,7 +112,7 @@ export function NflTeamGrid({ picks, f, mgrOf, managers, colorOf, d, text, muted
                   const list = cells[`${s}|${t}`] || []
                   const { n, exp, r } = ratio(s, t)
                   return (
-                    <g key={t} onMouseMove={e => show(e, [`${name} · ${t}`, `${n} pick${n === 1 ? '' : 's'} (league-average manager: ${exp.toFixed(1)})${n ? ` · ${r.toFixed(1)}x` : ''}`,
+                    <g key={t} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'nfl', slug: s, team: t })} onMouseMove={e => show(e, [`${name} · ${t}`, `${n} pick${n === 1 ? '' : 's'} (league-average manager: ${exp.toFixed(1)})${n ? ` · ${r.toFixed(1)}x` : ''}`,
                       ...list.sort((a, b) => b.season - a.season).slice(0, 10).map(p => `${p.season} R${p.round}: ${p.player_name} (${p.position})`), ...(list.length > 10 ? ['…'] : [])])}>
                       <rect x={LW + ci * cw + 1} y={y + 1} width={cw - 2} height={rh - 2} rx={2} fill={color(s, t)} stroke={mode === 'count' && !n ? border : 'none'} strokeOpacity={0.5} />
                       {n > 0 && cw >= 20 && <text x={LW + ci * cw + cw / 2} y={y + 14} textAnchor="middle" fontSize={9} fill={(mode === 'count' ? n / maxN > 0.55 : Math.abs(Math.log2(r || 1)) > 0.9) ? '#fff' : text}>{n}</text>}
@@ -157,6 +159,7 @@ export const CRUSH_SORTS = [
 
 // ---- Draft crushes: players one manager drafted in more than one season
 export function DraftCrushes({ picks, f, sort, mgrOf, years, colorOf, d, text, muted, border, effectiveMobile }) {
+  const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const [showN, setShowN] = useState(15)
   const rows = useMemo(() => {
@@ -206,13 +209,13 @@ export function DraftCrushes({ picks, f, sort, mgrOf, years, colorOf, d, text, m
             const pts = r.picks.map(p => ({ ...p, x: LW + cols.indexOf(Number(p.season)) * cw + cw / 2 })).filter(p => p.x >= LW)
             return (
               <g key={r.key}>
-                <text x={LW - 10} y={y + 1} textAnchor="end" fontSize={12} fill={text}>{r.player}</text>
+                <text x={LW - 10} y={y + 1} textAnchor="end" fontSize={12} fill={text} style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => drill.open({ type: 'player', name: r.player, pos: r.pos })}>{r.player}</text>
                 <text x={LW - 10} y={y + 12} textAnchor="end" fontSize={9} fill={muted}>{r.pos} · {r.mgr} · {r.times}x, avg rd {r.avgRound.toFixed(1)}</text>
                 {pts.length > 1 && <line x1={pts[0].x} x2={pts[pts.length - 1].x} y1={y} y2={y} stroke={colorOf(r.slug)} strokeOpacity={0.3} strokeWidth={2} />}
                 {pts.map(p => {
                   const rad = Math.max(8.5, 12.5 - p.round * 0.3) * (effectiveMobile ? 0.85 : 1)
                   return (
-                    <g key={`${p.season}-${p.round}`} onMouseMove={e => show(e, [`${r.player} · ${p.season}`, `${r.mgr}, round ${p.round} (pick ${p.overall_pick ?? '—'})`])}>
+                    <g key={`${p.season}-${p.round}`} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'player', name: r.player, pos: r.pos })} onMouseMove={e => show(e, [`${r.player} · ${p.season}`, `${r.mgr}, round ${p.round} (pick ${p.overall_pick ?? '—'})`])}>
                       <circle cx={p.x} cy={y} r={rad} fill={colorOf(r.slug)} stroke={surface} strokeWidth={1.5} />
                       <text x={p.x} y={y + 3.5} textAnchor="middle" fontSize={effectiveMobile ? 8 : 9.5} fill="#fff" fontWeight={600}>{p.round}</text>
                     </g>
