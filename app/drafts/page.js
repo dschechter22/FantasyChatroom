@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import { FPTS_STATIC } from '../../lib/fptsStatic'
-import Nav from '../../components/Nav'
+import Nav, { SYNC_EVENT } from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
 import { usePowerIndex } from '../../hooks/usePowerIndex'
@@ -116,6 +116,15 @@ export default function DraftsPage() {
 
   useEffect(() => { setMounted(true) }, [])
 
+  // Re-fetch picks when the background ESPN sync lands (it imports the
+  // current season's draft the first time it sees one)
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    const bump = e => { e.preventDefault(); setReloadKey(k => k + 1) }
+    window.addEventListener(SYNC_EVENT, bump)
+    return () => window.removeEventListener(SYNC_EVENT, bump)
+  }, [])
+
   useEffect(() => {
     const load = async () => {
       let all = [], from = 0
@@ -135,11 +144,14 @@ export default function DraftsPage() {
       }))
       setAllPicks(rows)
       const years = [...new Set(rows.map(p => p.season))].sort((a, b) => b - a)
-      setDbSeasons(years)
-      if (years.length) setSelectedYear(years[0])
+      setDbSeasons(prev => {
+        // first load, or a newly imported season: jump to the latest year
+        if (years.length && (!prev.length || !prev.includes(years[0]))) setSelectedYear(years[0])
+        return years
+      })
     }
     load()
-  }, [])
+  }, [reloadKey])
 
   useEffect(() => {
     const load = async () => {

@@ -536,6 +536,11 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
     }).length
     return { ...i, ok }
   }).sort((a, b) => b.ok - a.ok || b.score - a.score)
+  const [pick, setPick] = useState(null)
+  const sel = fits.find(i => i.slug === pick) || fits[0] || null
+  const good = d ? '#4fbf7a' : '#1f8a4c', bad = d ? '#ef6b5e' : '#c0392b'
+  const band = k => { const v = champs.map(c => c[k]).filter(x => x != null); return v.length ? [Math.min(...v), Math.max(...v)] : null }
+  const inside = (i, k) => { const b = band(k); return i[k] == null || !b ? null : i[k] >= b[0] && i[k] <= b[1] }
   return (
     <div ref={box} style={{ position: 'relative' }}>
       <div style={{ overflowX: 'auto' }}>
@@ -551,6 +556,11 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
             <g key={k}>
               <text x={L - 12} y={y - 4} textAnchor="end" fontSize={effectiveMobile ? 10 : 12} fill={text}>{label}</text>
               <text x={L - 12} y={y + 10} textAnchor="end" fontSize={effectiveMobile ? 8 : 9} fill={muted}>champs: {fmt(lo)} to {fmt(hi)}</text>
+              {sel && (
+                <text x={L - 12} y={y + 24} textAnchor="end" fontSize={effectiveMobile ? 8.5 : 10} fontWeight={600} fill={inside(sel, k) == null ? muted : inside(sel, k) ? good : bad}>
+                  {sel[k] == null ? `${sel.name}: no data` : `${sel.name}: ${fmt(sel[k])} ${inside(sel, k) ? '✓ inside' : '✗ outside'}`}
+                </text>
+              )}
               {cv.length > 0 && <rect x={Math.min(X(lo), X(hi)) - 4} y={y - 18} width={Math.abs(X(hi) - X(lo)) + 8} height={36} rx={4} fill={d ? 'rgba(210,142,5,0.16)' : 'rgba(242,166,0,0.16)'} />}
               <line x1={L} x2={W - R} y1={y} y2={y} stroke={text} strokeOpacity={0.12} />
               <text x={L} y={y + 34} fontSize={8.5} fill={muted}>{reverse ? 'worse' : 'lower'}</text>
@@ -568,10 +578,16 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
                 <circle key={i.id} cx={X(i[k])} cy={y} r={6} fill={d ? '#d28e05' : '#f2a600'} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5}
                   onMouseMove={e => show(e, [`🏆 ${i.name} ${i.year}`, `${label}: ${fmt(i[k])}`])} />
               ))}
-              {items.filter(i => !i.done && i[k] != null).map(i => (
-                <circle key={i.id} cx={X(i[k])} cy={y} r={5} fill="none" stroke={colorOf(i.slug)} strokeWidth={2.5}
-                  onMouseMove={e => show(e, [`${i.name} ${i.year} (now)`, `${label}: ${fmt(i[k])}`])} />
+              {items.filter(i => !i.done && i[k] != null && i.id !== sel?.id).map(i => (
+                <circle key={i.id} cx={X(i[k])} cy={y} r={4} fill="none" stroke={colorOf(i.slug)} strokeWidth={2} strokeOpacity={0.45} style={{ cursor: 'pointer' }}
+                  onClick={() => setPick(i.slug)} onMouseMove={e => show(e, [`${i.name} ${i.year} (now)`, `${label}: ${fmt(i[k])}`, 'Click to focus this team'])} />
               ))}
+              {sel && sel[k] != null && (
+                <g style={{ pointerEvents: 'none' }}>
+                  <circle cx={X(sel[k])} cy={y} r={8} fill={d ? '#252b39' : '#fff'} stroke={colorOf(sel.slug)} strokeWidth={3.5} />
+                  <text x={Math.min(W - R - 30, Math.max(L + 30, X(sel[k])))} y={y - 22} textAnchor="middle" fontSize={11} fontWeight={600} fill={text}>{sel.name} {fmt(sel[k])}</text>
+                </g>
+              )}
             </g>
           )
         })}
@@ -580,24 +596,35 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
       <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '11px', color: muted, margin: '6px 0 14px' }}>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: d ? '#d28e05' : '#f2a600', marginRight: 5, verticalAlign: -1 }} />champion</span>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: muted, opacity: 0.35, marginRight: 5, verticalAlign: -1 }} />every other finished team-season</span>
-        {live && <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', border: `2px solid ${text}`, marginRight: 5, verticalAlign: -2 }} />{currentYear} teams (manager color)</span>}
+        {live && <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', border: `2px solid ${text}`, marginRight: 5, verticalAlign: -2 }} />{currentYear} teams (bold = the one picked below)</span>}
         <span>Shaded band = range every champion has fallen in</span>
       </div>
       {live && fits.length > 0 && (
         <>
-          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>{currentYear} teams inside the champion range</p>
+          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>{currentYear} teams inside the champion range · pick one to show it above</p>
           <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: '6px' }}>
-            {fits.map(i => (
-              <div key={i.id} style={{ border: `1px solid ${border}`, padding: '6px 8px', fontSize: '11px', color: text }}>
-                <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(i.slug), marginRight: 5 }} />{i.name}
-                <div style={{ fontSize: '15px', marginTop: '2px' }}>{i.ok} of {metrics.filter(([k]) => i[k] != null).length}</div>
-              </div>
-            ))}
+            {fits.map(i => {
+              const on = i.id === sel?.id
+              return (
+                <button key={i.id} onClick={() => setPick(i.slug)} style={{
+                  textAlign: 'left', cursor: 'pointer', fontFamily: "'Inter', sans-serif", background: on ? (d ? 'rgba(255,255,255,0.06)' : '#fff') : 'transparent',
+                  border: `${on ? 2 : 1}px solid ${on ? colorOf(i.slug) : border}`, padding: on ? '5px 7px' : '6px 8px', fontSize: '11px', color: text,
+                }}>
+                  <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(i.slug), marginRight: 5 }} />{i.name}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '3px' }}>
+                    <span style={{ fontSize: '15px' }}>{i.ok} of {metrics.filter(([k]) => i[k] != null).length}</span>
+                    <span style={{ display: 'flex', gap: 3 }}>
+                      {metrics.map(([k, lab]) => { const v = inside(i, k); return <span key={k} title={lab} style={{ width: 8, height: 8, borderRadius: 2, background: v == null ? (d ? '#555' : '#ccc') : v ? good : bad }} /> })}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
           </div>
         </>
       )}
       <p style={{ fontSize: '11px', color: muted, marginTop: '12px', lineHeight: 1.5 }}>
-        {champs.length} champions so far. Seed is the playoff seed for finished seasons and the current standings spot for {currentYear}. A band built from {champs.length} teams is a rough guide: a team outside it is not ruled out, it would just be a first.
+        {champs.length} champions so far. Seed is the playoff seed for finished seasons and the current standings spot for {currentYear}. Squares on each card follow the rows top to bottom (green = inside the band). A band built from {champs.length} teams is a rough guide: a team outside it is not ruled out, it would just be a first.
         {live && !items.some(i => !i.done && i.slot != null) ? ` The ${currentYear} draft isn't in the database yet, so the draft-slot row has no ${currentYear} teams and they're scored out of 4.` : ''}
       </p>
       <Tip tip={tip} box={box} d={d} border={border} text={text} />

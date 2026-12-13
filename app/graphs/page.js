@@ -5,7 +5,7 @@ import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, Cell
 } from 'recharts'
-import Nav from '../../components/Nav'
+import Nav, { SYNC_EVENT } from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
 import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
@@ -103,6 +103,14 @@ export default function GraphsPage() {
   useEffect(() => { loadLineupHistory().then(d => setLineup(d.rows)) }, [])
   useEffect(() => { loadLineupWeekly().then(setLineupWeekly) }, [])
 
+  // Re-fetch when the background ESPN sync (in Nav) lands new data
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    const bump = e => { e.preventDefault(); setReloadKey(k => k + 1) }
+    window.addEventListener(SYNC_EVENT, bump)
+    return () => window.removeEventListener(SYNC_EVENT, bump)
+  }, [])
+
   useEffect(() => {
     const load = async () => {
       const [{ data: teamsData }, { data: matchupsData }, { data: draftPicksData }] = await Promise.all([
@@ -128,8 +136,10 @@ export default function GraphsPage() {
 
       // Set all managers selected by default
       const slugs = [...new Set(teams.map(t => t.manager?.slug).filter(Boolean))]
-      setSelectedManagers(slugs)
-      setPowerManagers(slugs)
+      if (!reloadKey) {
+        setSelectedManagers(slugs)
+        setPowerManagers(slugs)
+      }
 
       // Fetch roster entries in batches
       let allEntries = []
@@ -148,7 +158,7 @@ export default function GraphsPage() {
       setRosterEntries(allEntries)
     }
     load()
-  }, [])
+  }, [reloadKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const allManagers = useMemo(() => {
     const seen = new Map()

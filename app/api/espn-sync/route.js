@@ -265,7 +265,19 @@ export async function GET(request) {
           else {
             const { error } = await supabase.from('draft_picks').insert(rows)
             if (error) result.errors.push(`Draft import failed: ${error.message}`)
-            else result.draftPicksImported = rows.length
+            else {
+              result.draftPicksImported = rows.length
+              // Two syncs racing (cron + a page visit) could both have seen an
+              // empty season; keep the first row for each pick, drop any copy.
+              const { data: stored } = await supabase.from('draft_picks').select('id, overall_pick, created_at')
+                .eq('league_id', leagueId).eq('season', SEASON_YEAR).order('created_at').order('id')
+              const seen = new Set(), extra = []
+              ;(stored || []).forEach(r => { if (seen.has(r.overall_pick)) extra.push(r.id); else seen.add(r.overall_pick) })
+              if (extra.length) {
+                await supabase.from('draft_picks').delete().in('id', extra)
+                result.draftPicksDeduped = extra.length
+              }
+            }
           }
         }
       }
