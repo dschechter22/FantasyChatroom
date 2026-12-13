@@ -9,6 +9,24 @@ import { usePowerIndex } from '../../hooks/usePowerIndex'
 const SKILL_POSITIONS = ['QB', 'RB', 'WR', 'TE']
 const POS_COLORS = { QB: '#4285F4', RB: '#34A853', WR: '#FBBC04', TE: '#EA4335' }
 
+// Sort options for the manager list: [key on the manager row, label, default
+// direction, how to show the value on the card]
+const pct = v => (v != null ? `${v}%` : '—')
+const SORTS = [
+  { key: 'careerPowerRank', label: 'Career Power Rank', dir: 'asc', fmt: m => `#${m.careerPowerRank}` },
+  { key: 'avgPowerScore', label: 'Avg Power Score', dir: 'desc', fmt: m => m.avgPowerScore?.toFixed(1) },
+  { key: 'bestPs', label: 'Best Season', dir: 'desc', fmt: m => m.bestPs?.toFixed(1) },
+  { key: 'avgPpg', label: 'PPG', dir: 'desc', fmt: m => m.avgPpg },
+  { key: 'ppgVsLeague', label: 'PPG vs League', dir: 'desc', fmt: m => (m.ppgVsLeague != null ? `${m.ppgVsLeague >= 0 ? '+' : ''}${m.ppgVsLeague}%` : '—') },
+  { key: 'allPlayPct', label: 'All-Play %', dir: 'desc', fmt: m => pct(m.allPlayPct) },
+  { key: 'winPct', label: 'Win %', dir: 'desc', fmt: m => pct(m.winPct) },
+  { key: 'playoffAppearances', label: 'Playoff Apps', dir: 'desc', fmt: m => m.playoffAppearances },
+  { key: 'playoffRate', label: 'Playoff Rate', dir: 'desc', fmt: m => pct(m.playoffRate) },
+  { key: 'championships', label: 'Championships', dir: 'desc', fmt: m => m.championships },
+  { key: 'diff', label: 'Point Diff', dir: 'desc', fmt: m => `${m.diff >= 0 ? '+' : ''}${m.diff.toFixed(0)}` },
+  { key: 'seasonsPlayed', label: 'Seasons', dir: 'desc', fmt: m => m.seasonsPlayed },
+]
+
 export default function ManagersPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue } = useLayout()
   const powerIndex = usePowerIndex()
@@ -21,6 +39,7 @@ export default function ManagersPage() {
   const [selectedManager, setSelectedManager] = useState(null)
   const [activeTab, setActiveTab] = useState({}) // manager id -> tab
   const [seasonSort, setSeasonSort] = useState({}) // manager id -> { key, dir }
+  const [listSort, setListSort] = useState({ key: 'careerPowerRank', dir: 'asc' })
   const [searchText, setSearchText] = useState('')
   const [showRetired, setShowRetired] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -139,6 +158,13 @@ export default function ManagersPage() {
       const avgPowerScore = teamWithScores.length > 0
         ? parseFloat((teamWithScores.reduce((s, t) => s + t.ps, 0) / teamWithScores.length).toFixed(2))
         : 0
+      // Career all-play % and PPG vs league average, weighted by games played
+      const det = mTeams.map(t => powerIndex?.details?.[t.id]).filter(Boolean)
+      const detGames = det.reduce((s, x) => s + x.games, 0)
+      const allPlayPct = detGames ? parseFloat((det.reduce((s, x) => s + x.allPlay * x.games, 0) / detGames * 100).toFixed(1)) : null
+      const ppgVsLeague = detGames ? parseFloat((det.reduce((s, x) => s + x.ppgVsLeague * x.games, 0) / detGames * 100).toFixed(1)) : null
+      const playoffRate = seasonsPlayed ? parseFloat((playoffAppearances / seasonsPlayed * 100).toFixed(0)) : 0
+      const bestPs = bestSeason?.ps ?? null
       const seasonBreakdown = mTeams
         .sort((a, b) => b.season.year - a.season.year)
         .map(t => ({
@@ -154,9 +180,10 @@ export default function ManagersPage() {
         ...m, wins, losses, pf, pa, diff, winPct, avgPpg,
         championships, molBowls, playoffAppearances, seasonsPlayed,
         bestSeason, worstSeason, avgPowerScore, seasonBreakdown,
+        allPlayPct, ppgVsLeague, playoffRate, bestPs,
       }
     }).filter(Boolean)
-  }, [managers, teams, seasons, powerScores])
+  }, [managers, teams, seasons, powerScores, powerIndex])
 
   const rankedStats = useMemo(() => {
     if (managerStats.length === 0) return []
@@ -177,7 +204,15 @@ export default function ManagersPage() {
   const displayManagers = rankedStats
     .filter(m => showRetired ? true : m.active)
     .filter(m => !searchText || m.name.toLowerCase().includes(searchText.toLowerCase()))
-    .sort((a, b) => a.careerPowerRank - b.careerPowerRank)
+    .sort((a, b) => {
+      const va = a[listSort.key], vb = b[listSort.key]
+      if (va == null && vb == null) return a.careerPowerRank - b.careerPowerRank
+      if (va == null) return 1
+      if (vb == null) return -1
+      const diff = listSort.dir === 'asc' ? va - vb : vb - va
+      return diff || a.careerPowerRank - b.careerPowerRank
+    })
+  const sortDef = SORTS.find(x => x.key === listSort.key) || SORTS[0]
 
   const resultColor = (result) => {
     if (!result) return muted
@@ -247,14 +282,25 @@ export default function ManagersPage() {
               <div style={{ fontSize: '11px', color: muted }}>{isSelected ? '▲' : '▼'}</div>
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-            {[['Record', `${m.wins}-${m.losses}`], ['Win %', `${m.winPct}%`], ['Playoffs', m.playoffAppearances], ['Avg PPG', m.avgPpg]].map(([label, val]) => (
-              <div key={label}>
-                <div style={{ fontSize: '9px', letterSpacing: '0.15em', textTransform: 'uppercase', color: muted, marginBottom: '3px' }}>{label}</div>
-                <div style={{ fontSize: effectiveMobile ? '14px' : '16px', color: text, fontWeight: '500' }}>{val}</div>
+          {(() => {
+            // the four usual stats, plus whatever the list is sorted by (highlighted)
+            const base = [['Record', `${m.wins}-${m.losses}`, null], ['Win %', `${m.winPct}%`, 'winPct'], ['Playoffs', m.playoffAppearances, 'playoffAppearances'], ['Avg PPG', m.avgPpg, 'avgPpg']]
+            const cells = base.some(c => c[2] === sortDef.key) || sortDef.key === 'careerPowerRank'
+              ? base : [...base, [sortDef.label, sortDef.fmt(m), sortDef.key]]
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cells.length}, 1fr)`, gap: effectiveMobile ? '8px' : '12px' }}>
+                {cells.map(([label, val, key]) => {
+                  const hot = key === sortDef.key
+                  return (
+                    <div key={label}>
+                      <div style={{ fontSize: '9px', letterSpacing: '0.15em', textTransform: 'uppercase', color: hot ? gold : muted, marginBottom: '3px' }}>{label}</div>
+                      <div style={{ fontSize: effectiveMobile ? '14px' : '16px', color: text, fontWeight: hot ? '700' : '500' }}>{val ?? '—'}</div>
+                    </div>
+                  )
+                })}
               </div>
-            ))}
-          </div>
+            )
+          })()}
         </div>
 
         {/* Expanded detail */}
@@ -277,6 +323,8 @@ export default function ManagersPage() {
                       ['Record', `${m.wins}-${m.losses}`, null],
                       ['Win %', `${m.winPct}%`, null],
                       ['Avg PPG', m.avgPpg, null],
+                      ['PPG vs League', m.ppgVsLeague != null ? `${m.ppgVsLeague >= 0 ? '+' : ''}${m.ppgVsLeague}%` : '—', m.ppgVsLeague == null ? null : m.ppgVsLeague >= 0 ? green : red],
+                      ['All-Play %', m.allPlayPct != null ? `${m.allPlayPct}%` : '—', null],
                       ['Points For', m.pf.toFixed(0), null],
                       ['Points Against', m.pa.toFixed(0), null],
                       ['Point Diff', `${m.diff >= 0 ? '+' : ''}${m.diff.toFixed(0)}`, m.diff >= 0 ? green : red],
@@ -434,7 +482,7 @@ export default function ManagersPage() {
           Managers
         </h1>
         <p style={{ color: muted, fontSize: '12px', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '32px' }}>
-          {displayManagers.length} managers · sorted by career power score
+          {displayManagers.length} managers · sorted by {sortDef.label.toLowerCase()}{listSort.dir === sortDef.dir ? '' : ' (reversed)'}
         </p>
 
         <div style={{ display: 'flex', flexDirection: effectiveMobile ? 'column' : 'row', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
@@ -457,6 +505,27 @@ export default function ManagersPage() {
               fontFamily: "'Inter', sans-serif", fontWeight: '500', whiteSpace: 'nowrap',
             }}>{label}</button>
           ))}
+        </div>
+
+        <div style={{ marginBottom: '24px', marginTop: '-12px' }}>
+          <div style={{ fontSize: '10px', letterSpacing: '0.15em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>Sort by · tap again to reverse</div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {SORTS.map(x => {
+              const active = x.key === listSort.key
+              return (
+                <button key={x.key}
+                  onClick={() => setListSort(cur => cur.key === x.key ? { key: x.key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key: x.key, dir: x.dir })}
+                  style={{
+                    background: active ? text : 'none', border: `1px solid ${border}`,
+                    color: active ? bg : muted, padding: '6px 10px', cursor: 'pointer',
+                    fontSize: '10px', letterSpacing: '0.1em', textTransform: 'uppercase',
+                    fontFamily: "'Inter', sans-serif", fontWeight: '500', whiteSpace: 'nowrap',
+                  }}>
+                  {x.label}{active ? (listSort.dir === 'asc' ? ' ↑' : ' ↓') : ''}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
