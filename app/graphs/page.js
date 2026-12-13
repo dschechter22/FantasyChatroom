@@ -8,6 +8,7 @@ import {
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { buildPowerIndex } from '../../lib/powerScore'
+import PowerScoreChart, { powerRows, PowerLegend } from '../../components/PowerScoreCharts'
 
 const MANAGER_COLORS = [
   '#4285F4', '#34A853', '#FBBC04', '#EA4335', '#46BDC6',
@@ -227,6 +228,10 @@ export default function GraphsPage() {
     return allYears.map(yr => result[yr] || { year: yr })
   }, [teams, matchups, allYears])
 
+  // Every team-season on the all-time scale, for the three all-time charts
+  const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups) : []), [teams, matchups])
+  const currentYear = allYears.length ? Math.max(...allYears) : ''
+
   const managerLuck = useMemo(() => {
     const matchupsByYear = {}
     matchups.forEach(m => {
@@ -392,6 +397,18 @@ export default function GraphsPage() {
           </h1>
           <p style={{ color: muted, fontSize: '13px' }}>League trends across {allYears.length} seasons</p>
         </div>
+
+        {/* All-time power score: three views of every team-season */}
+        {[
+          ['season', 'All-Time Power Score · Season by Season', 'Every team-season on one all-time scale (50 = average team-season, 15 points = one standard deviation). One row per season. Hover a dot for its inputs.'],
+          ['swarm', 'All-Time Power Score · Every Team', `Every team-season ranked on one line; ${currentYear} teams are ringed in dark. Hover a dot for its inputs.`],
+          ['drivers', 'What Drives Power Score', 'PPG vs. league average against all-play win %. Hover a dot for its score and inputs.'],
+        ].map(([variant, title, subtitle]) => (
+          <ChartCard key={variant} title={title} subtitle={subtitle}>
+            <PowerLegend d={d} muted={muted} text={text} current={currentYear} />
+            <PowerScoreChart variant={variant} rows={allTimePower} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+          </ChartCard>
+        ))}
 
         {/* Chart 1: League avg PPG */}
         <ChartCard title="League Average PPG" subtitle="Mean score per game across all teams each season">
