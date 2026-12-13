@@ -13,6 +13,8 @@ import PlayerPaths, { playerPaths, PATH_SORTS } from '../../components/PlayerPat
 import PlayerFilterBar, { usePlayerFilters, SortSelect, matchesFilters } from '../../components/PlayerFilters'
 import { weeklyRows, WeeklyHeatmap, LuckWeeks, AllPlayRace, Streaks } from '../../components/WeeklyCharts'
 import { ComebackOdds, PlayoffPerformance, StandingsRace, StandingsSignal, ChampionDNA } from '../../components/SeasonCharts'
+import { loadLineupHistory } from '../../lib/lineupHistory'
+import { teamSources, DraftedVsAdded, RosterBuild } from '../../components/LineupCharts'
 import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
 
@@ -66,6 +68,7 @@ export default function GraphsPage() {
   const [draftPicks, setDraftPicks] = useState([])
   const [allDraftPicks, setAllDraftPicks] = useState([])
   const [playoffMatchups, setPlayoffMatchups] = useState([])
+  const [lineup, setLineup] = useState([])
 
   // Filters
   const [selectedManagers, setSelectedManagers] = useState([])
@@ -91,6 +94,8 @@ export default function GraphsPage() {
     setTabState(k)
     window.history.replaceState(null, '', `#${k}`)
   }
+
+  useEffect(() => { loadLineupHistory().then(d => setLineup(d.rows)) }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -299,11 +304,12 @@ export default function GraphsPage() {
   const currentYear = allYears.length ? Math.max(...allYears) : ''
   const mgrOf = useMemo(() => draftManagerMap(allManagers), [allManagers])
   const draftYears = useMemo(() => [...new Set(allDraftPicks.map(p => p.season))].sort((a, b) => a - b), [allDraftPicks])
+  const sources = useMemo(() => (lineup.length && allTimePower.length && allDraftPicks.length ? teamSources(lineup, allTimePower, allDraftPicks, mgrOf) : []), [lineup, allTimePower, allDraftPicks, mgrOf])
   const weekly = useMemo(() => (teams.length && matchups.length ? weeklyRows(matchups, teams) : []), [teams, matchups])
   const paths = useMemo(() => (rosterEntries.length ? playerPaths(rosterEntries, teams) : []), [rosterEntries, teams])
   const playerShareRows = useMemo(
-    () => (allTimePower.length && rosterEntries.length ? playerSeasons(rosterEntries, allTimePower, matchups, currentYear) : []),
-    [allTimePower, rosterEntries, matchups, currentYear]
+    () => (allTimePower.length && rosterEntries.length ? playerSeasons(rosterEntries, allTimePower, matchups, currentYear, lineup) : []),
+    [allTimePower, rosterEntries, matchups, currentYear, lineup]
   )
 
   const managerLuck = useMemo(() => {
@@ -577,7 +583,7 @@ export default function GraphsPage() {
         {tab === 'players' && <>
         <div style={{ marginBottom: '28px', padding: '14px 16px', border: `1px solid ${border}`, background: cardBg }}>
           <PlayerFilterBar f={playerFilter} managers={allManagers} years={allYears} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter player charts" />
-          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to every chart on this tab. The position chart is an average across players, so it uses only the manager and year filters.</p>
+          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to every chart on this tab. The position and roster-build charts are team-level, so they use only the manager and year filters.</p>
         </div>
 
         {/* Player share of team scoring */}
@@ -594,6 +600,12 @@ export default function GraphsPage() {
           {paths.length
             ? <PlayerPaths paths={paths} years={allYears} f={playerFilter} sort={pathSort} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
             : <p style={{ fontSize: '12px', color: muted }}>Loading rosters…</p>}
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Roster Build by Position" subtitle="Which positions each team's started points came from, and whether out-scoring the league at a position goes with a better power score. Hover a dot or bar segment.">
+          {sources.length
+            ? <RosterBuild sources={sources} f={playerFilter} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+            : <p style={{ fontSize: '12px', color: muted }}>Loading lineups…</p>}
         </ChartCard>
 
         {/* Chart 3: Position PPG */}
@@ -681,7 +693,7 @@ export default function GraphsPage() {
 
         <div style={{ margin: '12px 0 28px', padding: '14px 16px', border: `1px solid ${border}`, background: cardBg }}>
           <PlayerFilterBar f={draftFilter} managers={allManagers} years={draftYears} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter draft charts below" />
-          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to the NFL team grid and Draft Crushes.</p>
+          <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to the NFL team grid, Draft Crushes, and Drafted vs. Picked Up (manager and year).</p>
         </div>
 
         <ChartCard t={cardTheme} title="Manager × NFL Team" subtitle="Which NFL teams each manager drafts from, across every round of every draft. Hover a cell for the players.">
@@ -691,6 +703,12 @@ export default function GraphsPage() {
         <ChartCard t={cardTheme} title="Draft Crushes" subtitle="Players the same manager drafted in more than one season."
           filters={<SortSelect value={crushSort} onChange={setCrushSort} options={CRUSH_SORTS} text={text} border={border} cardBg={cardBg} />}>
           <DraftCrushes picks={allDraftPicks} f={draftFilter} sort={crushSort} mgrOf={mgrOf} years={draftYears} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Drafted vs. Picked Up" subtitle="How much of each team's started points came from the manager's own draft picks vs. players added during the season, against power score. Hover a dot for the key players.">
+          {sources.length
+            ? <DraftedVsAdded sources={sources} f={draftFilter} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+            : <p style={{ fontSize: '12px', color: muted }}>Loading lineups…</p>}
         </ChartCard>
         </>}
 

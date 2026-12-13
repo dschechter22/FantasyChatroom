@@ -12,15 +12,18 @@ const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
 // One row per player per fantasy team-season, with the share of that team's
 // scoring the player accounts for.
 //
-// Current season: exact. The weekly sync records, per week, whether the
-// player was started and for which team, so share = points scored while
-// started for the team / the team's regular-season points.
+// Exact where weekly lineups exist: 2019 onward from the ESPN lineup export
+// (lib/lineupHistory), and the current season from the weekly sync. Share =
+// points the player scored while started for that team / the team's
+// regular-season points.
 //
-// Past seasons: estimated. Only the player's full NFL-season totals exist
-// (and the roster is the end-of-season roster), so share = player PPG /
-// team PPG. It counts weeks the player sat on a bench or on another roster.
-export function playerSeasons(entries, rows, matchups, currentYear) {
+// 2017-2018: estimated. ESPN keeps no weekly lineups that far back, so only
+// the player's full NFL-season average and the end-of-season roster exist;
+// share = player PPG / team PPG, which counts weeks on a bench or elsewhere.
+export function playerSeasons(entries, rows, matchups, currentYear, lineup = []) {
   const rowById = Object.fromEntries(rows.map(r => [r.id, r]))
+  const lineupYears = new Set(lineup.map(l => l.year))
+  const rowByMgrYear = Object.fromEntries(rows.map(r => [`${r.year}|${r.name}`, r]))
 
   // team id -> {week: score} for played regular-season weeks
   const weekly = {}
@@ -39,6 +42,8 @@ export function playerSeasons(entries, rows, matchups, currentYear) {
     const pid = `${p.name}|${p.position}`
     const home = rowById[e.team_id]
     if (!home) return
+
+    if (lineupYears.has(home.year)) return // covered by the lineup export below
 
     if (home.year === currentYear) {
       const st = e.stats || {}
@@ -63,6 +68,14 @@ export function playerSeasons(entries, rows, matchups, currentYear) {
     })
   })
 
+  lineup.forEach(l => {
+    const row = rowByMgrYear[`${l.year}|${l.manager}`]
+    if (!row || !l.starts) return
+    const pid = `${l.player}|${l.pos}`
+    const key = `${pid}|${row.id}`
+    out.set(key, { key, pid, name: l.player, pos: l.pos, teamId: row.id, exact: true, fromLineup: true, total: l.startedPts, starts: l.starts, benchPts: l.benchPts, weeksRostered: l.weeks })
+  })
+
   const list = []
   out.forEach(x => {
     const row = rowById[x.teamId]
@@ -70,8 +83,8 @@ export function playerSeasons(entries, rows, matchups, currentYear) {
     if (x.exact) {
       const teamWeeks = weekly[x.teamId] || {}
       const teamPts = Object.values(teamWeeks).reduce((a, b) => a + b, 0)
-      const pts = Object.values(x.weeks).reduce((a, b) => a + b, 0)
-      const starts = Object.keys(x.weeks).length
+      const pts = x.fromLineup ? x.total : Object.values(x.weeks).reduce((a, b) => a + b, 0)
+      const starts = x.fromLineup ? x.starts : Object.keys(x.weeks).length
       if (!teamPts) return
       list.push({ ...x, total: pts, starts, ppg: starts ? pts / starts : 0, share: pts / teamPts * 100, row })
     } else {
@@ -207,7 +220,7 @@ export default function PlayerShare({
                 </div>
                 <p style={{ fontSize: '11px', color: muted, marginBottom: '12px' }}>
                   {s.exact ? 'of the team’s regular-season points, counting only weeks the player was started' : 'estimated share of a typical week’s team score'}
-                  {rk ? ` · #${rk} of ${of} ${s.exact ? 'this season' : 'past player-seasons'}` : ''}
+                  {rk ? ` · #${rk} of ${of} ${s.exact ? 'exact player-seasons' : '2017-18 estimates'}` : ''}
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? 'repeat(2, 1fr)' : 'repeat(5, 1fr)', gap: '8px' }}>
                   <Stat label="Finish" value={finish} sub={finishSub} text={text} muted={muted} border={border} />
@@ -223,9 +236,9 @@ export default function PlayerShare({
       )}
 
       <p style={{ fontSize: '11px', color: muted, marginTop: '14px', lineHeight: 1.5 }}>
-        How share is measured: this season it is exact (points a player scored while started for that team ÷ the team&apos;s regular-season points).
-        Past seasons only store each player&apos;s full NFL-season average and end-of-season rosters, so those shares are estimates
-        (player PPG ÷ team PPG). They include weeks on the bench or on another roster, so treat them as a guide to how much a player carried a team, not an exact split.
+        How share is measured: from 2019 on it is exact, from weekly lineups (points a player scored while started for that team ÷ the team&apos;s regular-season points).
+        ESPN keeps no weekly lineups before 2019, so 2017-2018 shares are estimates (player PPG ÷ team PPG) that include weeks on the bench or on another roster.
+        Exact and estimated shares are ranked separately.
       </p>
     </div>
   )
