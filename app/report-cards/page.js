@@ -35,11 +35,11 @@ export default function ReportCardsPage() {
 
   const graded = useMemo(() => (raw ? gradeMoves(raw) : null), [raw])
   const cardTable = useSortableTable(graded?.cards || [], { defaultKey: 'net' })
-  const [pickSort, setPickSort] = useState('total')
-  // PPG needs a few starts to mean anything
+  const [pickSort, setPickSort] = useState('vpg')
+  // per-game needs a few games to mean anything
   const pickList = useMemo(() => {
     const all = graded?.pickups || []
-    return (pickSort === 'ppg' ? all.filter(p => p.starts >= 3).sort((a, b) => b.ppw - a.ppw) : all).slice(0, 15)
+    return (pickSort === 'vpg' ? all.filter(p => p.games >= 3) : [...all].sort((a, b) => b.value - a.value)).slice(0, 15)
   }, [graded, pickSort])
 
   if (!mounted) return null
@@ -61,12 +61,14 @@ export default function ReportCardsPage() {
           Waiver & Trade Report Cards
         </h1>
         <p style={{ color: muted, fontSize: '13px', marginBottom: '40px', maxWidth: '760px', lineHeight: 1.7 }}>
-          Every {SEASON_YEAR} move graded by what happened next. A pickup earns the points the player scored in its new team&rsquo;s
-          starting lineup until he left (bench points don&rsquo;t count). A trade compares what each side started from the players it
-          got. A drop only costs you if the player would have started for you, judged on PPG so one big week doesn&rsquo;t count:
+          Every {SEASON_YEAR} move graded against the alternative on your own roster, per game, so a QB&rsquo;s raw totals don&rsquo;t
+          bury a TE. When a pickup starts, he earns his points over the best bench player who could have filled that slot. When he
+          sits, he still earns what he&rsquo;d have added over your worst starter at a slot he could fill, so finding a player counts
+          even if you benched him. Pickups rank by that value per game. A trade compares that value for what each side got. A drop
+          only costs you if the player would have started for you, judged on PPG so one big week doesn&rsquo;t count:
           his PPG after the drop against the PPG of the starter he&rsquo;d have replaced (your worst starter at his position, or FLEX
           for RB/WR/TE), times his games. Dropping a backup you&rsquo;d never have started costs nothing.
-          Net = pickups + trade margin − drop regret; grades are on the league curve.
+          Net = pickup value + trade margin − drop regret; grades are on the league curve.
         </p>
 
         {error && <p style={{ color: muted }}>{error}</p>}
@@ -82,14 +84,14 @@ export default function ReportCardsPage() {
                     <tr style={{ background: cardBg }}>
                       <th style={hStyle('center')} {...cardTable.thSort('z', 'Grade')} />
                       <th style={hStyle()} {...cardTable.thSort('manager', 'Manager')} />
-                      <th style={hStyle('right')} {...cardTable.thSort('net', 'Net Pts')} />
-                      <th style={hStyle('right')} {...cardTable.thSort('pickupPts', 'Pickup Pts')} />
-                      <th style={hStyle('right')} {...cardTable.thSort('pickupPpg', 'Pickup PPG')} />
+                      <th style={hStyle('right')} {...cardTable.thSort('net', 'Net')} />
+                      <th style={hStyle('right')} {...cardTable.thSort('pickupValue', 'Pickup Value')} />
+                      <th style={hStyle('right')} {...cardTable.thSort('pickupVpg', 'Value / Game')} />
                       <th style={hStyle('right')} {...cardTable.thSort('tradeNet', 'Trade +/−')} />
                       <th style={hStyle('right')} {...cardTable.thSort('regret', 'Drop Regret')} />
                       <th style={hStyle('right')} {...cardTable.thSort('adds', 'Adds')} />
                       <th style={hStyle('right')} {...cardTable.thSort('faab', 'FAAB $')} />
-                      <th style={hStyle('right')} {...cardTable.thSort('ptsPerDollar', 'Pts / $')} />
+                      <th style={hStyle('right')} {...cardTable.thSort('perDollar', 'Value / $')} />
                       {!effectiveMobile && <th style={{ ...hStyle(), cursor: 'default' }}>Best Pickup</th>}
                       {!effectiveMobile && <th style={{ ...hStyle(), cursor: 'default' }}>Costliest Drop</th>}
                     </tr>
@@ -100,21 +102,21 @@ export default function ReportCardsPage() {
                         <td style={{ ...cStyle('center'), fontFamily: "'Playfair Display', serif", fontSize: '20px', fontWeight: 700, color: gradeColor(c.grade) }}>{c.grade}</td>
                         <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{c.manager}</td>
                         <td style={{ ...cStyle('right'), fontWeight: 600, color: c.net >= 0 ? green : red }}>{signed(c.net)}</td>
-                        <td style={cStyle('right')}>{f1(c.pickupPts)}</td>
-                        <td style={cStyle('right')}>{c.pickupPpg != null ? f1(c.pickupPpg) : '—'}</td>
+                        <td style={cStyle('right')}>{signed(c.pickupValue)}</td>
+                        <td style={cStyle('right')}>{c.pickupVpg != null ? signed(c.pickupVpg) : '—'}</td>
                         <td style={{ ...cStyle('right'), color: c.tradeNet > 0 ? green : c.tradeNet < 0 ? red : muted }}>{c.trades ? signed(c.tradeNet) : '—'}</td>
                         <td style={{ ...cStyle('right'), color: c.regret > 0 ? red : muted }}>{c.regret ? f1(c.regret) : '—'}</td>
                         <td style={cStyle('right')}>{c.adds}</td>
                         <td style={cStyle('right')}>${c.faab}</td>
-                        <td style={cStyle('right')}>{c.ptsPerDollar != null ? f1(c.ptsPerDollar) : '—'}</td>
-                        {!effectiveMobile && <td style={{ ...cStyle(), fontSize: '12px' }}>{c.best ? `${c.best.player} (${f1(c.best.pts)})` : '—'}</td>}
+                        <td style={cStyle('right')}>{c.perDollar != null ? signed(c.perDollar) : '—'}</td>
+                        {!effectiveMobile && <td style={{ ...cStyle(), fontSize: '12px' }}>{c.best ? `${c.best.player} (${signed(c.best.value)})` : '—'}</td>}
                         {!effectiveMobile && <td style={{ ...cStyle(), fontSize: '12px', color: muted }}>{c.worstDrop?.regret ? `${c.worstDrop.player} (−${f1(c.worstDrop.regret)})` : '—'}</td>}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <p style={{ fontSize: '11px', color: muted, marginTop: '10px' }}>Pts / $ counts only pickups that cost FAAB. Free-agent and $0 adds still count toward pickup points.</p>
+              <p style={{ fontSize: '11px', color: muted, marginTop: '10px' }}>Value / $ counts only pickups that cost FAAB. Free-agent and $0 adds still count toward pickup value.</p>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '1fr 1fr', gap: '40px', marginBottom: '56px' }}>
@@ -122,7 +124,7 @@ export default function ReportCardsPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
                   <Label>Best Pickups</Label>
                   <div style={{ display: 'flex', gap: '4px', marginBottom: '16px' }}>
-                    {[['total', 'Total'], ['ppg', 'PPG']].map(([k, l]) => (
+                    {[['vpg', 'Per Game'], ['total', 'Total']].map(([k, l]) => (
                       <button key={k} onClick={() => setPickSort(k)} style={{ padding: '3px 10px', fontSize: '10px', cursor: 'pointer', background: pickSort === k ? text : 'none', color: pickSort === k ? bg : muted, border: `1px solid ${pickSort === k ? text : border}`, fontFamily: "'Inter', sans-serif" }}>{l}</button>
                     ))}
                   </div>
@@ -133,9 +135,9 @@ export default function ReportCardsPage() {
                       <span style={{ fontSize: '12px', color: muted, minWidth: '20px' }}>{i + 1}</span>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{p.player} <span style={{ fontSize: '11px', color: muted, fontFamily: "'Inter', sans-serif" }}>{p.pos}</span></div>
-                        <div style={{ fontSize: '11px', color: muted }}>{p.manager} · Wk {p.week} · {p.source || 'Add'}{p.bid ? ` $${p.bid}` : ''} · {p.starts} starts · {f1(p.ppw)} PPG</div>
+                        <div style={{ fontSize: '11px', color: muted }}>{p.manager} · Wk {p.week} · {p.source || 'Add'}{p.bid ? ` $${p.bid}` : ''} · {p.starts}/{p.games} started</div>
                       </div>
-                      <span style={{ fontWeight: 600, color: green }}>{pickSort === 'ppg' ? f1(p.ppw) : f1(p.pts)}</span>
+                      <span style={{ fontWeight: 600, color: (pickSort === 'vpg' ? p.vpg : p.value) >= 0 ? green : red }}>{pickSort === 'vpg' ? `${signed(p.vpg)}/g` : signed(p.value)}</span>
                     </div>
                   ))}
                 </div>
@@ -171,7 +173,7 @@ export default function ReportCardsPage() {
                     <div key={t.key} style={{ background: cardBg, border: `1px solid ${border}` }}>
                       <div style={{ padding: '10px 14px', borderBottom: `1px solid ${border}`, fontSize: '11px', color: muted, display: 'flex', justifyContent: 'space-between' }}>
                         <span>Week {t.week}</span>
-                        {winner && <span style={{ color: green }}>{winner.manager} +{Math.abs(t.net).toFixed(1)} started pts</span>}
+                        {winner && <span style={{ color: green }}>{winner.manager} +{Math.abs(t.net).toFixed(1)} value</span>}
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : `repeat(${t.sides.length}, 1fr)` }}>
                         {t.sides.map(s => (
@@ -180,7 +182,7 @@ export default function ReportCardsPage() {
                             {s.got.length ? s.got.map(p => (
                               <div key={p.id} style={{ fontSize: '12px', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                                 <span>{p.player} <span style={{ color: muted }}>{p.pos}</span></span>
-                                <span style={{ color: muted }}>{f1(p.pts)} in {p.starts} starts</span>
+                                <span style={{ color: muted }}>{signed(p.value)} over {p.games} games</span>
                               </div>
                             )) : <div style={{ fontSize: '12px', color: muted }}>nothing on file</div>}
                           </div>

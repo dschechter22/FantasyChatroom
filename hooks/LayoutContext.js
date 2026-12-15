@@ -1,14 +1,28 @@
 'use client'
 import { createContext, useContext, useState, useEffect } from 'react'
 const LayoutContext = createContext(null)
+
+// Color mode: a dark theme tinted with one hue. Every key below overrides the
+// dark-mode token of the same name; text, green/red/gold/blue stay as in dark.
+export const HUES = {
+  red:    { swatch: '#dc2626', bg: '#2a1416', cardBg: '#3a1d20', rowAlt: '#321a1c', statsBg: '#220f11', highlight: '#4a2428', accent: '#f4a6a6', nav: 'rgba(36,17,19,0.96)' },
+  green:  { swatch: '#16a34a', bg: '#11241a', cardBg: '#183324', rowAlt: '#152c20', statsBg: '#0c1c14', highlight: '#1f4030', accent: '#9fe0b8', nav: 'rgba(14,31,22,0.96)' },
+  blue:   { swatch: '#2563eb', bg: '#101d33', cardBg: '#172845', rowAlt: '#14233d', statsBg: '#0b1628', highlight: '#1f3457', accent: '#9cc0f5', nav: 'rgba(13,25,44,0.96)' },
+  yellow: { swatch: '#eab308', bg: '#29230e', cardBg: '#383015', rowAlt: '#312a12', statsBg: '#1f1a09', highlight: '#4a3f1b', accent: '#f5d77a', nav: 'rgba(35,30,12,0.96)' },
+  purple: { swatch: '#9333ea', bg: '#1f1430', cardBg: '#2b1d42', rowAlt: '#26193a', statsBg: '#170e25', highlight: '#382755', accent: '#cdb0f5', nav: 'rgba(27,17,41,0.96)' },
+  orange: { swatch: '#ea580c', bg: '#2b1a0e', cardBg: '#3b2414', rowAlt: '#332011', statsBg: '#21130a', highlight: '#4d2f1a', accent: '#f8b27a', nav: 'rgba(37,22,12,0.96)' },
+}
 export function LayoutProvider({ children }) {
-  const [theme, setThemeState] = useState('light')
+  const [theme, setThemeState] = useState('light') // 'light' | 'dark' | 'color'
+  const [hue, setHueState] = useState('blue')
   const [isMobile, setIsMobile] = useState(false)
   const [mobileOverride, setMobileOverride] = useState(null)
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     setThemeState(localStorage.getItem('fc-theme') || 'light')
+    const savedHue = localStorage.getItem('fc-hue')
+    if (savedHue && HUES[savedHue]) setHueState(savedHue)
     setIsMobile(window.innerWidth <= 768)
     setMobileOverride(localStorage.getItem('fc-layout') || null)
     setMounted(true)
@@ -21,7 +35,13 @@ export function LayoutProvider({ children }) {
     setThemeState(next)
     localStorage.setItem('fc-theme', next)
   }
-  const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light')
+  // Light -> Dark -> Color -> Light
+  const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'color' : 'light')
+  const setHue = (next) => {
+    setHueState(next)
+    localStorage.setItem('fc-hue', next)
+    if (theme !== 'color') setTheme('color')
+  }
   const toggleLayout = () => {
     const next = effectiveMobile ? 'desktop' : 'mobile'
     setMobileOverride(next)
@@ -29,7 +49,9 @@ export function LayoutProvider({ children }) {
   }
 
   const effectiveMobile = mobileOverride ? mobileOverride === 'mobile' : isMobile
-  const d = theme === 'dark'
+  // color mode is a tinted dark theme, so everything that checks `d` treats it as dark
+  const d = theme !== 'light'
+  const tint = theme === 'color' ? HUES[hue] : null
 
   // On a phone, lay the page out at a wider virtual width so the browser scales
   // the whole site down to fit: smaller text, charts and tables everywhere at
@@ -89,12 +111,22 @@ export function LayoutProvider({ children }) {
     blue:      d ? '#9db8dc'                : '#1e3a8a',
     // cream in dark mode, the site's navy in light -- for chrome accents (tabs, panel edges)
     accent:    d ? '#e8dcc0'                : '#0d2152',
+    navBg:     d ? 'rgba(24,28,38,0.96)'    : 'rgba(244,241,236,0.97)',
   }
+  if (tint) {
+    ['bg', 'cardBg', 'rowAlt', 'statsBg', 'highlight', 'accent'].forEach(k => { tokens[k] = tint[k] })
+    tokens.navBg = tint.nav
+  }
+
+  // page background behind everything (overscroll, gaps between sections)
+  useEffect(() => {
+    if (mounted) document.body.style.background = tokens.bg
+  }, [mounted, tokens.bg])
 
   return (
     <LayoutContext.Provider value={{
-      theme, d, effectiveMobile, isMobile, mobileOverride, mounted,
-      toggleTheme, toggleLayout,
+      theme, hue, d, effectiveMobile, isMobile, mobileOverride, mounted,
+      toggleTheme, setTheme, setHue, toggleLayout,
       ...tokens,
     }}>
       {children}

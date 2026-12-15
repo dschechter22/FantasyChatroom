@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
-import { useLayout } from '../hooks/LayoutContext'
+import { useLayout, HUES } from '../hooks/LayoutContext'
 import { SECTIONS, sectionHasPath } from '../lib/nav'
 
 // Self-contained so it can sit in the nav without any of the sportsbook
@@ -91,14 +91,13 @@ function SyncEspnButton({ muted, border }) {
 
 export default function Nav() {
   const pathname = usePathname()
-  const { d, effectiveMobile, text, muted, border, toggleTheme, toggleLayout } = useLayout()
+  const { d, theme, hue, setHue, effectiveMobile, text, muted, border, toggleTheme, toggleLayout, navBg, cardBg, bg } = useLayout()
   const [menuOpen, setMenuOpen] = useState(false)
   const [openMenu, setOpenMenu] = useState(null)     // desktop dropdown
   const [openGroup, setOpenGroup] = useState(null)   // mobile accordion
   const rowRef = useRef(null)
 
-  const navBg = d ? 'rgba(24,28,38,0.96)' : 'rgba(244,241,236,0.97)'
-  const dropBg = d ? '#252b39' : '#faf8f5'
+  const dropBg = theme === 'color' ? cardBg : d ? '#252b39' : '#faf8f5'
   const activeBorder = d ? '#e8dcc0' : '#0d2152'
   // the sportsbook keeps its bet slip pinned to the bottom edge
   const fabBottom = pathname === '/sportsbook' ? 96 : 20
@@ -199,7 +198,16 @@ export default function Nav() {
         <div className="fc-nav-top">
           <a href="/" className="fc-logo">Fantasy Chatroom</a>
           <div className="fc-controls">
-            <button onClick={toggleTheme} className="fc-btn">{d ? 'Light' : 'Dark'}</button>
+            <button onClick={toggleTheme} className="fc-btn" title="Switch between light, dark and color mode">{theme === 'light' ? 'Dark' : theme === 'dark' ? 'Color' : 'Light'}</button>
+            {theme === 'color' && (
+              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                {Object.entries(HUES).map(([k, h]) => (
+                  <button key={k} onClick={() => setHue(k)} title={k[0].toUpperCase() + k.slice(1)} aria-label={`${k} color mode`}
+                    style={{ width: effectiveMobile ? '22px' : '16px', height: effectiveMobile ? '22px' : '16px', borderRadius: '50%', background: h.swatch, cursor: 'pointer', padding: 0,
+                      border: hue === k ? `2px solid ${text}` : `1px solid ${border}`, boxShadow: hue === k ? `0 0 0 2px ${bg}` : 'none' }} />
+                ))}
+              </div>
+            )}
             <button onClick={toggleLayout} className="fc-btn">{effectiveMobile ? 'Desktop' : 'Mobile'}</button>
           </div>
         </div>
