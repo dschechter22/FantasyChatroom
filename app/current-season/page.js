@@ -9,6 +9,7 @@ import { useSortableTable } from '../../hooks/useSortableTable'
 import { resolveSchedule, REG_SEASON_WEEKS } from '../../lib/schedule'
 import { computeByeImpact } from '../../lib/byeWeeks'
 import TeamPanel from '../../components/TeamPanel'
+import { SvgTip } from '../../components/ChartTip'
 import { sortStandings } from '../../lib/tiebreak'
 import { clinchPicture } from '../../lib/clinch'
 import { loadEspnAvgs, normName } from '../../lib/espnAvgs'
@@ -69,6 +70,7 @@ export default function CurrentSeasonPage() {
   // ── rosters state ──
   const [rosterEntries, setRosterEntries] = useState([])
   const [byeTeamId, setByeTeamId] = useState(null)
+  const [ljTip, setLjTip] = useState(null)
   const [openTeamId, setOpenTeamId] = useState(null) // standings row whose team panel is open
   const [espnAvgs, setEspnAvgs] = useState({}) // ESPN's real season PPG by player name
   useEffect(() => { loadEspnAvgs().then(setEspnAvgs) }, [])
@@ -1273,13 +1275,11 @@ export default function CurrentSeasonPage() {
                         })
                         clusters.push(cluster)
                       })
-                      const title = r => `${r.name} — ${r.wins}-${r.losses} · All-Play ${r.allPlayWinPct}% · Luck ${r.luckRaw > 0 ? '+' : ''}${r.luckRaw} · Avg ${r.avgScore}`
                       return clusters.map((cluster, ci) => {
                         if (cluster.length === 1) {
                           const { r, i, cx, cy, radius, color } = cluster[0]
                           return (
-                            <g key={r.name || i}>
-                              <title>{title(r)}</title>
+                            <g key={r.name || i} style={{ cursor: 'pointer' }} onMouseEnter={() => setLjTip(r)} onMouseLeave={() => setLjTip(null)}>
                               <circle cx={cx} cy={cy} r={radius} fill={color} fillOpacity={0.85} stroke={d ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.6)'} strokeWidth={1.5} />
                               <text x={cx} y={cy + 3} textAnchor="middle" fontSize={effectiveMobile ? '7.5' : '9'} fill="white" fontFamily="Inter, sans-serif" fontWeight="600" style={{ pointerEvents: 'none' }}>
                                 {r.name?.split('/')[0]?.split(' ')[0]}
@@ -1303,8 +1303,7 @@ export default function CurrentSeasonPage() {
                               const lx = cx + radius * 0.58 * Math.sin(mid)
                               const ly = cy - radius * 0.58 * Math.cos(mid) + 3
                               return (
-                                <g key={item.r.name || item.i}>
-                                  <title>{title(item.r)}</title>
+                                <g key={item.r.name || item.i} style={{ cursor: 'pointer' }} onMouseEnter={() => setLjTip(item.r)} onMouseLeave={() => setLjTip(null)}>
                                   <path d={`M ${cx} ${cy} L ${x0} ${y0} A ${radius} ${radius} 0 ${largeArc} 1 ${x1} ${y1} Z`}
                                     fill={item.color} fillOpacity={0.85} stroke={d ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.6)'} strokeWidth={1.5} />
                                   <text x={lx} y={ly} textAnchor="middle" fontSize={effectiveMobile ? '7' : '8'} fill="white" fontFamily="Inter, sans-serif" fontWeight="600" style={{ pointerEvents: 'none' }}>
@@ -1317,6 +1316,15 @@ export default function CurrentSeasonPage() {
                         )
                       })
                     })()}
+                    {ljTip && (
+                      <SvgTip W={W} H={H} d={d} border={border} text={text} muted={muted} lines={[
+                        { text: ljTip.name },
+                        { text: `Record: ${ljTip.wins}-${ljTip.losses}` },
+                        { text: `All-Play Win%: ${ljTip.allPlayWinPct}%` },
+                        { text: `Luck: ${ljTip.luckRaw > 0 ? '+' : ''}${ljTip.luckRaw} wins` },
+                        { text: `Avg PPG: ${ljTip.avgScore}` },
+                      ]} />
+                    )}
                   </svg>
                   <p style={{ color: muted, fontSize: '11px', marginTop: '8px' }}>All-Play Win% vs Luck · bubble size = power score · axes fitted to the data (largest value rounded up to the next 10%) and centered at league average</p>
                 </div>

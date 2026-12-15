@@ -6,6 +6,7 @@ import {
   Tooltip, Legend, ResponsiveContainer, Cell
 } from 'recharts'
 import Nav from '../../components/Nav'
+import { centeredTooltip } from '../../components/ChartTip'
 import { useLayout } from '../../hooks/useLayout'
 
 const MANAGER_COLORS = [
@@ -453,7 +454,7 @@ export default function GraphsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} />
               <Line type="monotone" dataKey="avg" stroke={gold} strokeWidth={2} dot={{ fill: gold, r: 4 }} activeDot={{ r: 6 }} name="Avg PPG" />
             </LineChart>
           </ResponsiveContainer>
@@ -485,7 +486,7 @@ export default function GraphsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} />
               <Bar dataKey="variance" fill={d ? '#4285F4' : '#1e3a8a'} name="Std Dev" radius={[2, 2, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
@@ -498,7 +499,7 @@ export default function GraphsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {POSITIONS.map(pos => (
                 <Line key={pos} type="monotone" dataKey={pos} stroke={POS_COLORS[pos]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
@@ -520,7 +521,7 @@ export default function GraphsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
                 <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
@@ -536,7 +537,7 @@ export default function GraphsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[0, 100]} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
                 <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
@@ -552,7 +553,7 @@ export default function GraphsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="year" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
               <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(val) => [val > 0 ? `+${val}` : val, 'Luck']} />
+              <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} formatter={(val) => [val > 0 ? `+${val}` : val, 'Luck']} />
               <Legend wrapperStyle={{ fontSize: '11px', color: muted }} />
               {allManagers.filter(([slug]) => selectedManagers.includes(slug)).map(([slug, name]) => (
                 <Line key={slug} type="monotone" dataKey={slug} stroke={managerColor(slug)} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name={name} connectNulls />
@@ -569,7 +570,7 @@ export default function GraphsPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                 <XAxis dataKey="slot" tick={{ fill: muted, fontSize: 11 }} axisLine={{ stroke: border }} tickLine={false} />
                 <YAxis tick={{ fill: muted, fontSize: 11 }} axisLine={false} tickLine={false} domain={[1, 'dataMax']} label={{ value: 'Avg place', angle: -90, position: 'insideLeft', fill: muted, fontSize: 10 }} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(val, name, props) => [`${val} (${props.payload.n} seasons)`, 'Avg final place']} />
+                <Tooltip wrapperStyle={centeredTooltip} contentStyle={tooltipStyle} formatter={(val, name, props) => [`${val} (${props.payload.n} seasons)`, 'Avg final place']} />
                 <Bar dataKey="avgPlace" name="Avg final place" radius={[2, 2, 0, 0]}>
                   {slotStandingData.map((entry, i) => {
                     const median = slotStandingData.reduce((s, d) => s + d.avgPlace, 0) / slotStandingData.length

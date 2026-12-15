@@ -356,13 +356,11 @@ export default function LJIndexPage() {
               {tooltip && (() => {
                 const { r, cx, cy } = tooltip
                 const tw = 175, th = 105
-                let tx = cx + 12, ty = cy - th / 2
-                if (tx + tw > W) tx = cx - tw - 12
-                if (ty < 0) ty = 4
-                if (ty + th > H) ty = H - th - 4
+                // centered over the chart, not beside the bubble
+                const tx = (W - tw) / 2, ty = (H - th) / 2
                 return (
-                  <g>
-                    <rect x={tx} y={ty} width={tw} height={th} rx={3} fill={d ? '#2b3242' : '#fff'} stroke={border} strokeWidth={1} />
+                  <g style={{ pointerEvents: 'none' }}>
+                    <rect x={tx} y={ty} width={tw} height={th} rx={3} fill={d ? '#2b3242' : '#fff'} stroke={border} strokeWidth={1} style={{ filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.25))' }} />
                     <text x={tx + 10} y={ty + 18} fontSize="13" fontFamily="Playfair Display, serif" fill={text}>{r.managerName}</text>
                     {r.teamName && <text x={tx + 10} y={ty + 32} fontSize="10" fontFamily="Inter, sans-serif" fill={muted}>{r.teamName}</text>}
                     <text x={tx + 10} y={ty + 50} fontSize="11" fontFamily="Inter, sans-serif" fill={text}>Record: {r.wins}-{r.losses} ({r.winPct}%)</text>

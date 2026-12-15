@@ -7,6 +7,7 @@ import { buildLeagueProfiles, rankOf, seasonAvg } from '../lib/teamProfile'
 import { groupEntriesByTeam } from '../lib/rosters'
 import { seasonFeatures, findSimilar } from '../lib/similarTeams'
 import { useLayout } from '../hooks/useLayout'
+import { SvgTip } from './ChartTip'
 import { loadEspnAvgs, normName } from '../lib/espnAvgs'
 
 const TABS = [
@@ -256,6 +257,7 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
 
   // The LJ bubble plot: every team greyed out, this one lit up.
   const LjPlot = () => {
+    const [tip, setTip] = useState(null)
     const W = effectiveMobile ? 360 : 680, H = effectiveMobile ? 300 : 380
     const PAD = { top: 22, right: 18, bottom: 40, left: effectiveMobile ? 42 : 54 }
     const cw = W - PAD.left - PAD.right, ch = H - PAD.top - PAD.bottom
@@ -295,14 +297,21 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
             const on = p.id === teamId
             const r = rad(p)
             return (
-              <g key={p.id}>
-                <title>{`${p.name} — ${p.record.w}-${p.record.l} · All-play ${p.allPlay.pct.toFixed(1)}% · Luck ${signed(p.allPlay.luck, 2)}`}</title>
+              <g key={p.id} style={{ cursor: 'pointer' }} onMouseEnter={() => setTip(p)} onMouseLeave={() => setTip(null)}>
                 {on && <circle cx={sx(p.ljX)} cy={sy(p.ljY)} r={r + 7} fill={tint(GOLD, '33')} />}
                 <circle cx={sx(p.ljX)} cy={sy(p.ljY)} r={r} fill={on ? GOLD : grey} fillOpacity={on ? 0.95 : 0.3} stroke={on ? (d ? '#fff' : '#0d2152') : grey} strokeOpacity={on ? 0.9 : 0.5} strokeWidth={on ? 2 : 1} />
                 <text x={sx(p.ljX)} y={sy(p.ljY) + 3} textAnchor="middle" fontSize={on ? fs + 1 : fs - 1} fill={on ? (d ? '#101010' : '#101010') : muted} fontFamily="Inter, sans-serif" fontWeight={on ? 700 : 500} style={{ pointerEvents: 'none' }}>{label(p)}</text>
               </g>
             )
           })}
+          {tip && (
+            <SvgTip W={W} H={H} d={d} border={border} text={text} muted={muted} lines={[
+              { text: tip.name },
+              { text: `Record: ${tip.record.w}-${tip.record.l}` },
+              { text: `All-play: ${tip.allPlay.pct.toFixed(1)}%` },
+              { text: `Luck: ${signed(tip.allPlay.luck, 2)}` },
+            ]} />
+          )}
         </svg>
         <p style={{ color: muted, fontSize: '11px', textAlign: 'center', margin: '4px 0 12px' }}>Bubble size = power score · axes centered on the league average</p>
       </div>
@@ -382,6 +391,7 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
   }
 
   const WeeklyBars = () => {
+    const [tip, setTip] = useState(null)
     const w = profile.weekly
     if (!w.length) return null
     const leagueAvg = w.map(g => {
@@ -399,8 +409,7 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
         {w.map((g, i) => {
           const x = PAD.left + bw * i + bw * 0.16, ww = bw * 0.68, c = g.won ? GREEN : RED
           return (
-            <g key={g.week}>
-              <title>{`Week ${g.week}: ${g.score.toFixed(1)} vs ${g.oppName} ${g.oppScore.toFixed(1)}`}</title>
+            <g key={g.week} style={{ cursor: 'pointer' }} onMouseEnter={() => setTip(g)} onMouseLeave={() => setTip(null)}>
               <rect x={x} y={y(g.score)} width={ww} height={H - PAD.bottom - y(g.score)} fill={c} fillOpacity={0.88} rx="2" />
               <text x={x + ww / 2} y={y(g.score) - 4} textAnchor="middle" fontSize="9.5" fill={text} fontFamily="Inter, sans-serif" fontWeight="600">{g.score.toFixed(0)}</text>
               <text x={x + ww / 2} y={H - 9} textAnchor="middle" fontSize="10" fill={muted} fontFamily="Inter, sans-serif">W{g.week}</text>
@@ -409,6 +418,12 @@ export default function TeamPanel({ teamId, startTab = 'schedule' }) {
         })}
         <path d={line} fill="none" stroke={GOLD} strokeWidth="2" strokeDasharray="5 4" />
         {leagueAvg.map((v, i) => <circle key={i} cx={PAD.left + bw * i + bw / 2} cy={y(v)} r="3" fill={GOLD} />)}
+        {tip && (
+          <SvgTip W={W} H={H} d={d} border={border} text={text} muted={muted} lines={[
+            { text: `Week ${tip.week}` },
+            { text: `${tip.won ? 'W' : 'L'} ${tip.score.toFixed(1)} – ${tip.oppScore.toFixed(1)} vs ${tip.oppName}` },
+          ]} />
+        )}
       </svg>
     )
   }
