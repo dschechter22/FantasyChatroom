@@ -207,7 +207,7 @@ export default function SimilarTeamsPage() {
                         <div style={{ height: '4px', background: d ? 'rgba(255,255,255,0.1)' : 'rgba(13,33,82,0.1)', borderRadius: '2px', marginTop: '3px' }}><div style={{ width: `${Math.min(100, s.similarity)}%`, height: '100%', background: sc, borderRadius: '2px' }} /></div>
                       </div>
                     ) : <span style={{ fontSize: '11px', color: muted }}>{t.id === anchorId ? 'anchor' : ''}</span>}</div>}
-                <button disabled={on || full} onClick={() => add(t.id)} style={{ background: on ? 'transparent' : accent, color: on ? muted : (d ? '#1b202c' : '#fff'), border: on ? `1px solid ${border}` : 'none', padding: '6px 0', fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 700, cursor: on || full ? 'not-allowed' : 'pointer', opacity: !on && full ? 0.35 : 1, fontFamily: "'Inter', sans-serif" }}>{on ? 'Added' : 'Add'}</button>
+                <button disabled={on || full} onClick={() => add(t.id)} style={{ background: on ? 'transparent' : accent, color: on ? muted : (d ? 'var(--fc-bg)' : '#fff'), border: on ? `1px solid ${border}` : 'none', padding: '6px 0', fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 700, cursor: on || full ? 'not-allowed' : 'pointer', opacity: !on && full ? 0.35 : 1, fontFamily: "'Inter', sans-serif" }}>{on ? 'Added' : 'Add'}</button>
               </div>
             )
           })}

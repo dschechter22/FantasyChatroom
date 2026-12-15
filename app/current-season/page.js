@@ -650,7 +650,7 @@ export default function CurrentSeasonPage() {
                     const open = openTeamId === r.id
                     return (
                       <Fragment key={r.name}>
-                      <tr onClick={() => setOpenTeamId(open ? null : r.id)} style={{ background: open ? (d ? '#2e3546' : '#e3e9f4') : i % 2 === 0 ? 'transparent' : rowAlt, cursor: 'pointer', boxShadow: open ? `inset 3px 0 0 ${accent}` : 'none' }}>
+                      <tr onClick={() => setOpenTeamId(open ? null : r.id)} style={{ background: open ? (d ? 'var(--fc-highlight)' : '#e3e9f4') : i % 2 === 0 ? 'transparent' : rowAlt, cursor: 'pointer', boxShadow: open ? `inset 3px 0 0 ${accent}` : 'none' }}>
                         <td style={{ ...cStyle('center'), color: playoff ? (bubble ? gold : green) : muted, fontWeight: '600' }}>{ordinal(i + 1)}</td>
                         <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -1156,7 +1156,7 @@ export default function CurrentSeasonPage() {
                       <tr
                         key={r.id}
                         onClick={() => setByeTeamId(r.id)}
-                        style={{ background: r.id === detail.id ? (d ? '#2e3546' : '#e3e9f4') : i % 2 === 0 ? 'transparent' : rowAlt, cursor: 'pointer' }}
+                        style={{ background: r.id === detail.id ? (d ? 'var(--fc-highlight)' : '#e3e9f4') : i % 2 === 0 ? 'transparent' : rowAlt, cursor: 'pointer' }}
                       >
                         <td style={{ ...cStyle('center'), fontWeight: '700', color: i === 0 ? gold : muted }}>{i + 1}</td>
                         <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{r.name}</td>

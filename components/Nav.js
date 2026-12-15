@@ -91,13 +91,13 @@ function SyncEspnButton({ muted, border }) {
 
 export default function Nav() {
   const pathname = usePathname()
-  const { d, theme, hue, setHue, effectiveMobile, text, muted, border, toggleTheme, toggleLayout, navBg, cardBg, bg } = useLayout()
+  const { d, theme, hue, setHue, colorDark, toggleColorDark, effectiveMobile, text, muted, border, toggleTheme, toggleLayout, navBg, cardBg, bg } = useLayout()
   const [menuOpen, setMenuOpen] = useState(false)
   const [openMenu, setOpenMenu] = useState(null)     // desktop dropdown
   const [openGroup, setOpenGroup] = useState(null)   // mobile accordion
   const rowRef = useRef(null)
 
-  const dropBg = theme === 'color' ? cardBg : d ? '#252b39' : '#faf8f5'
+  const dropBg = d ? 'var(--fc-card)' : theme === 'color' ? '#ffffff' : '#faf8f5'
   const activeBorder = d ? '#e8dcc0' : '#0d2152'
   // the sportsbook keeps its bet slip pinned to the bottom edge
   const fabBottom = pathname === '/sportsbook' ? 96 : 20
@@ -167,7 +167,7 @@ export default function Nav() {
         /* Phones: a thumb-reach button bottom right opens the menu as a sheet.
            Sizes are large because phones lay the site out 560px wide and scale
            it down. One font size for every row, headings and pages alike. */
-        .fc-fab { display: none; position: fixed; right: 20px; bottom: calc(${fabBottom}px + env(safe-area-inset-bottom)); z-index: 170; width: 76px; height: 76px; border-radius: 50%; border: 2px solid ${d ? '#1b202c' : '#f4f1ec'}; background: ${activeBorder}; color: ${d ? '#1b202c' : '#f4f1ec'}; font-size: 32px; line-height: 1; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+        .fc-fab { display: none; position: fixed; right: 20px; bottom: calc(${fabBottom}px + env(safe-area-inset-bottom)); z-index: 170; width: 76px; height: 76px; border-radius: 50%; border: 2px solid ${'var(--fc-bg)'}; background: ${activeBorder}; color: ${'var(--fc-bg)'}; font-size: 32px; line-height: 1; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
         .fc-backdrop { position: fixed; inset: 0; z-index: 160; background: rgba(0,0,0,0.45); }
         .fc-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 165; max-height: 78vh; overflow-y: auto; overscroll-behavior: contain; background: ${dropBg}; border-top: 1px solid ${border}; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,0.3); padding: 8px 0 calc(${fabBottom + 96}px + env(safe-area-inset-bottom)); font-family: 'Inter', sans-serif; }
         .fc-sheet a, .fc-sheet-group { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 60px; padding: 14px 24px; border: 0; border-bottom: 1px solid ${border}; background: none; color: ${muted}; text-decoration: none; text-align: left; font-family: 'Inter', sans-serif; font-size: 18px; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 400; cursor: pointer; }
@@ -198,9 +198,10 @@ export default function Nav() {
         <div className="fc-nav-top">
           <a href="/" className="fc-logo">Fantasy Chatroom</a>
           <div className="fc-controls">
-            <button onClick={toggleTheme} className="fc-btn" title="Switch between light, dark and color mode">{theme === 'light' ? 'Dark' : theme === 'dark' ? 'Color' : 'Light'}</button>
+            <button onClick={toggleTheme} className="fc-btn" title="Cycle light, dark and color mode">{theme === 'light' ? 'Dark' : theme === 'dark' ? 'Color' : 'Classic'}</button>
             {theme === 'color' && (
               <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                <button onClick={toggleColorDark} className="fc-btn" title="Light or dark color mode">{colorDark ? 'Light' : 'Dark'}</button>
                 {Object.entries(HUES).map(([k, h]) => (
                   <button key={k} onClick={() => setHue(k)} title={k[0].toUpperCase() + k.slice(1)} aria-label={`${k} color mode`}
                     style={{ width: effectiveMobile ? '22px' : '16px', height: effectiveMobile ? '22px' : '16px', borderRadius: '50%', background: h.swatch, cursor: 'pointer', padding: 0,

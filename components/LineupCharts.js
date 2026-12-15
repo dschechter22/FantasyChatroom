@@ -110,7 +110,7 @@ export function DraftedVsAdded({ sources, f, colorOf, d, text, muted, border, ef
           {line && <line x1={X(line[0][0])} y1={Y(line[0][1])} x2={X(line[1][0])} y2={Y(line[1][1])} stroke={text} strokeOpacity={0.35} strokeDasharray="5 4" />}
           {pts.map(p => (
             <circle key={p.row.id} cx={X(p.pct)} cy={Y(p.row.score)} r={p.row.champ ? 7 : 5.5} fill={colorOf(p.row.slug)} fillOpacity={0.9}
-              stroke={p.row.champ ? (d ? '#d28e05' : '#f2a600') : (d ? '#252b39' : '#ede9e2')} strokeWidth={p.row.champ ? 3 : 1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: p.row.id })}
+              stroke={p.row.champ ? (d ? '#d28e05' : '#f2a600') : (d ? 'var(--fc-card)' : 'var(--fc-card)')} strokeWidth={p.row.champ ? 3 : 1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: p.row.id })}
               onMouseMove={e => show(e, [`${p.row.name} ${p.row.year}${p.row.champ ? ' 🏆' : ''}`, `${p.pct.toFixed(0)}% of started points from own picks`, `power score ${p.row.score.toFixed(1)} · ${p.row.w}-${p.row.l}${p.row.result ? ` · ${p.row.result}` : ''}`, `drafted: ${top(p, true)}`, `added: ${top(p, false)}`])} />
           ))}
         </svg>

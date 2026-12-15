@@ -341,7 +341,7 @@ export default function AllTimeTeamsPage() {
               <tbody>
                 {filteredTeams.map((t, i) => (
                   <tr key={t.id} id={`team-row-${t.id}`} onClick={() => setRosterTeam(t)} style={{ background: t.id === highlightId ? (d ? '#3a4157' : '#f3e6b8') : i % 2 === 0 ? 'transparent' : rowAlt, cursor: 'pointer', boxShadow: t.id === highlightId ? 'inset 3px 0 0 #FBBC04' : 'none' }}
-                    onMouseEnter={e => e.currentTarget.style.background = d ? '#2e3546' : '#e8edf5'}
+                    onMouseEnter={e => e.currentTarget.style.background = d ? 'var(--fc-highlight)' : 'var(--fc-highlight)'}
                     onMouseLeave={e => e.currentTarget.style.background = t.id === highlightId ? (d ? '#3a4157' : '#f3e6b8') : i % 2 === 0 ? 'transparent' : rowAlt}
                   >
                     <td style={{ ...cStyle('center'), color: muted }}>{t.final_standing}</td>

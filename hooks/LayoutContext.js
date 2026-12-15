@@ -2,19 +2,36 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 const LayoutContext = createContext(null)
 
-// Color mode: a dark theme tinted with one hue. Every key below overrides the
-// dark-mode token of the same name; text, green/red/gold/blue stay as in dark.
+// Color mode: the site tinted with one hue, in a dark or light flavor. Each
+// key overrides the dark- or light-mode token of the same name; text and the
+// green/red/gold/blue status colors stay as in plain dark or light.
+//   dark:  deep hue backgrounds, pastel hue accent
+//   light: white page, faint hue cards, the hue itself as the accent
+const W = 'rgba(255,255,255,0.97)'
 export const HUES = {
-  red:    { swatch: '#dc2626', bg: '#2a1416', cardBg: '#3a1d20', rowAlt: '#321a1c', statsBg: '#220f11', highlight: '#4a2428', accent: '#f4a6a6', nav: 'rgba(36,17,19,0.96)' },
-  green:  { swatch: '#16a34a', bg: '#11241a', cardBg: '#183324', rowAlt: '#152c20', statsBg: '#0c1c14', highlight: '#1f4030', accent: '#9fe0b8', nav: 'rgba(14,31,22,0.96)' },
-  blue:   { swatch: '#2563eb', bg: '#101d33', cardBg: '#172845', rowAlt: '#14233d', statsBg: '#0b1628', highlight: '#1f3457', accent: '#9cc0f5', nav: 'rgba(13,25,44,0.96)' },
-  yellow: { swatch: '#eab308', bg: '#29230e', cardBg: '#383015', rowAlt: '#312a12', statsBg: '#1f1a09', highlight: '#4a3f1b', accent: '#f5d77a', nav: 'rgba(35,30,12,0.96)' },
-  purple: { swatch: '#9333ea', bg: '#1f1430', cardBg: '#2b1d42', rowAlt: '#26193a', statsBg: '#170e25', highlight: '#382755', accent: '#cdb0f5', nav: 'rgba(27,17,41,0.96)' },
-  orange: { swatch: '#ea580c', bg: '#2b1a0e', cardBg: '#3b2414', rowAlt: '#332011', statsBg: '#21130a', highlight: '#4d2f1a', accent: '#f8b27a', nav: 'rgba(37,22,12,0.96)' },
+  red: { swatch: '#dc2626',
+    dark:  { bg: '#2a1416', cardBg: '#3a1d20', rowAlt: '#321a1c', statsBg: '#220f11', highlight: '#4a2428', accent: '#f4a6a6', nav: 'rgba(36,17,19,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#fbeeee', rowAlt: '#f7e4e4', statsBg: '#f3dcdc', highlight: '#fde2e2', accent: '#b91c1c', nav: W } },
+  green: { swatch: '#16a34a',
+    dark:  { bg: '#11241a', cardBg: '#183324', rowAlt: '#152c20', statsBg: '#0c1c14', highlight: '#1f4030', accent: '#9fe0b8', nav: 'rgba(14,31,22,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#eef7f1', rowAlt: '#e3f1e8', statsBg: '#d9ecdf', highlight: '#dcf3e4', accent: '#15803d', nav: W } },
+  blue: { swatch: '#2563eb',
+    dark:  { bg: '#101d33', cardBg: '#172845', rowAlt: '#14233d', statsBg: '#0b1628', highlight: '#1f3457', accent: '#9cc0f5', nav: 'rgba(13,25,44,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#eef3fb', rowAlt: '#e3ebf7', statsBg: '#d9e3f3', highlight: '#dbe7fb', accent: '#1d4ed8', nav: W } },
+  yellow: { swatch: '#eab308',
+    dark:  { bg: '#29230e', cardBg: '#383015', rowAlt: '#312a12', statsBg: '#1f1a09', highlight: '#4a3f1b', accent: '#f5d77a', nav: 'rgba(35,30,12,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#fbf6e6', rowAlt: '#f6eed4', statsBg: '#f1e7c6', highlight: '#fdf1c7', accent: '#a16207', nav: W } },
+  purple: { swatch: '#9333ea',
+    dark:  { bg: '#1f1430', cardBg: '#2b1d42', rowAlt: '#26193a', statsBg: '#170e25', highlight: '#382755', accent: '#cdb0f5', nav: 'rgba(27,17,41,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#f4eefb', rowAlt: '#ebe2f7', statsBg: '#e3d7f3', highlight: '#ede0fb', accent: '#7e22ce', nav: W } },
+  orange: { swatch: '#ea580c',
+    dark:  { bg: '#2b1a0e', cardBg: '#3b2414', rowAlt: '#332011', statsBg: '#21130a', highlight: '#4d2f1a', accent: '#f8b27a', nav: 'rgba(37,22,12,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#fdf1e8', rowAlt: '#f9e6d8', statsBg: '#f5dcc9', highlight: '#fde3cf', accent: '#c2410c', nav: W } },
 }
 export function LayoutProvider({ children }) {
   const [theme, setThemeState] = useState('light') // 'light' | 'dark' | 'color'
   const [hue, setHueState] = useState('blue')
+  const [colorDark, setColorDarkState] = useState(true) // color mode's own light/dark
   const [isMobile, setIsMobile] = useState(false)
   const [mobileOverride, setMobileOverride] = useState(null)
   const [mounted, setMounted] = useState(false)
@@ -23,6 +40,7 @@ export function LayoutProvider({ children }) {
     setThemeState(localStorage.getItem('fc-theme') || 'light')
     const savedHue = localStorage.getItem('fc-hue')
     if (savedHue && HUES[savedHue]) setHueState(savedHue)
+    setColorDarkState(localStorage.getItem('fc-hue-mode') !== 'light')
     setIsMobile(window.innerWidth <= 768)
     setMobileOverride(localStorage.getItem('fc-layout') || null)
     setMounted(true)
@@ -42,6 +60,10 @@ export function LayoutProvider({ children }) {
     localStorage.setItem('fc-hue', next)
     if (theme !== 'color') setTheme('color')
   }
+  const toggleColorDark = () => {
+    setColorDarkState(!colorDark)
+    localStorage.setItem('fc-hue-mode', colorDark ? 'light' : 'dark')
+  }
   const toggleLayout = () => {
     const next = effectiveMobile ? 'desktop' : 'mobile'
     setMobileOverride(next)
@@ -49,9 +71,9 @@ export function LayoutProvider({ children }) {
   }
 
   const effectiveMobile = mobileOverride ? mobileOverride === 'mobile' : isMobile
-  // color mode is a tinted dark theme, so everything that checks `d` treats it as dark
-  const d = theme !== 'light'
-  const tint = theme === 'color' ? HUES[hue] : null
+  // dark color mode counts as dark for everything that checks `d`
+  const d = theme === 'dark' || (theme === 'color' && colorDark)
+  const tint = theme === 'color' ? HUES[hue][colorDark ? 'dark' : 'light'] : null
 
   // On a phone, lay the page out at a wider virtual width so the browser scales
   // the whole site down to fit: smaller text, charts and tables everywhere at
@@ -120,13 +142,20 @@ export function LayoutProvider({ children }) {
 
   // page background behind everything (overscroll, gaps between sections)
   useEffect(() => {
-    if (mounted) document.body.style.background = tokens.bg
-  }, [mounted, tokens.bg])
+    if (!mounted) return
+    document.body.style.background = tokens.bg
+    // pop-ups and chart surfaces that sit outside the token props read these
+    const root = document.documentElement.style
+    root.setProperty('--fc-bg', tokens.bg)
+    root.setProperty('--fc-card', tokens.cardBg)
+    root.setProperty('--fc-rowalt', tokens.rowAlt)
+    root.setProperty('--fc-highlight', tokens.highlight)
+  }, [mounted, tokens.bg, tokens.cardBg, tokens.rowAlt, tokens.highlight])
 
   return (
     <LayoutContext.Provider value={{
-      theme, hue, d, effectiveMobile, isMobile, mobileOverride, mounted,
-      toggleTheme, setTheme, setHue, toggleLayout,
+      theme, hue, colorDark, d, effectiveMobile, isMobile, mobileOverride, mounted,
+      toggleTheme, setTheme, setHue, toggleColorDark, toggleLayout,
       ...tokens,
     }}>
       {children}

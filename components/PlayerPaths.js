@@ -70,7 +70,7 @@ export default function PlayerPaths({ paths, years, f, sort, colorOf, d, text, m
   const shown = rows.slice(0, showN)
   const W = LW + cols.length * cw + 8, H = 22 + shown.length * rh
   const lineMuted = d ? 'rgba(255,255,255,0.22)' : 'rgba(13,33,82,0.2)'
-  const surface = d ? '#252b39' : '#ede9e2'
+  const surface = d ? 'var(--fc-card)' : 'var(--fc-card)'
   const chip = {
     padding: '5px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
     background: 'none', border: `1px solid ${border}`, color: text, letterSpacing: '0.08em', textTransform: 'uppercase',

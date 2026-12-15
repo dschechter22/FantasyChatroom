@@ -1004,7 +1004,7 @@ export default function DraftsPage() {
                               const drawerRow = (
                                 <tr key={`drawer-${yr}`}>
                                   <td colSpan={4} style={{ padding: 0, borderBottom: `1px solid ${border}` }}>
-                                    <div style={{ background: d ? '#212634' : '#f8f5ee' }}>
+                                    <div style={{ background: d ? 'var(--fc-rowalt)' : '#f8f5ee' }}>
                                       <div style={{ overflowX: 'auto' }}>
                                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                           <thead>
@@ -1190,7 +1190,7 @@ export default function DraftsPage() {
                                     <svg width={pieSize} height={pieSize} viewBox={`0 0 ${pieSize} ${pieSize}`}>
                                       {arcs.map(a => (
                                         <g key={a.pos}>
-                                          <path d={a.path} fill={a.color} stroke={d ? '#252b39' : '#fff'} strokeWidth="1.5" />
+                                          <path d={a.path} fill={a.color} stroke={d ? 'var(--fc-card)' : '#fff'} strokeWidth="1.5" />
                                           {a.sweep > 0.28 && (
                                             <>
                                               <text x={a.lx} y={a.ly} textAnchor="middle" dominantBaseline="middle" fill="rgba(0,0,0,0.35)" fontSize="13" fontWeight="700" fontFamily="Inter, sans-serif">{a.pos}</text>
@@ -1536,7 +1536,7 @@ export default function DraftsPage() {
                               const drawerRow = (
                                 <tr key={`${rowKey}-drawer`}>
                                   <td colSpan={6} style={{ padding: 0, borderBottom: `1px solid ${border}` }}>
-                                    <div style={{ background: d ? '#212634' : '#f8f5ee' }}>
+                                    <div style={{ background: d ? 'var(--fc-rowalt)' : '#f8f5ee' }}>
                                       <div style={{ overflowX: 'auto' }}>
                                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                           <thead>

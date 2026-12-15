@@ -462,7 +462,7 @@ export default function GraphsPage() {
     </div>
   )
 
-  const chartBg = d ? '#252b39' : '#ede9e2'
+  const chartBg = d ? 'var(--fc-card)' : 'var(--fc-card)'
   const gridColor = d ? 'rgba(255,255,255,0.06)' : 'rgba(13,33,82,0.08)'
   const tooltipStyle = {
     background: d ? '#2b3242' : '#fff',

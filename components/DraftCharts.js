@@ -191,7 +191,7 @@ export function DraftCrushes({ picks, f, sort, mgrOf, years, colorOf, d, text, m
   const shown = rows.slice(0, showN)
   const LW = effectiveMobile ? 128 : 190, cw = effectiveMobile ? 26 : 44, rh = 30
   const W = LW + cols.length * cw + 8, H = 22 + shown.length * rh
-  const surface = d ? '#252b39' : '#ede9e2'
+  const surface = d ? 'var(--fc-card)' : 'var(--fc-card)'
   const chip = {
     padding: '5px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
     background: 'none', border: `1px solid ${border}`, color: text, letterSpacing: '0.08em', textTransform: 'uppercase',

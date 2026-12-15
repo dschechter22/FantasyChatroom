@@ -336,7 +336,7 @@ export function BoomBust({ data, keep, f, colorOf, d, text, muted, border, effec
           <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle" fontSize={10} fill={muted}>points per start</text>
           <text x={11} y={(T + H - B) / 2} textAnchor="middle" fontSize={10} fill={muted} transform={`rotate(-90 11 ${(T + H - B) / 2})`}>week-to-week swing (std dev)</text>
           {pts.map(p => (
-            <circle key={p.name} cx={X(p.avg)} cy={Y(p.sd)} r={hit(p) ? 5 : 3.5} fill={colorOf(p.mgr)} fillOpacity={hit(p) ? 0.9 : 0.2} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} style={hot} onClick={() => drill.open(plV(p.name, p.pos))} onMouseMove={e => show(e, tipOf(p))} />
+            <circle key={p.name} cx={X(p.avg)} cy={Y(p.sd)} r={hit(p) ? 5 : 3.5} fill={colorOf(p.mgr)} fillOpacity={hit(p) ? 0.9 : 0.2} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1.5} style={hot} onClick={() => drill.open(plV(p.name, p.pos))} onMouseMove={e => show(e, tipOf(p))} />
           ))}
           {placeLabels(pts.filter(p => (q && hit(p)) || (!q && named.has(p.name))).map(p => ({ key: p.name, x: X(p.avg), y: Y(p.sd), text: p.name })), W - R).map(l => (
             <text key={'l' + l.key} x={l.lx} y={l.ly} textAnchor={l.anchor} fontSize={10} fill={text} style={{ pointerEvents: 'none' }}>{l.text}</text>
@@ -382,7 +382,7 @@ export function MostOutOf({ data, keep, f, mgrFilter, colorOf, d, text, muted, b
               <text x={LW - 10} y={y + 4} textAnchor="end" fontSize={11} fill={text} style={hot} onClick={() => drill.open(plV(r.name, r.pos))}>{r.name} <tspan fill={muted}>{r.pos}</tspan></text>
               <line x1={X(lo)} x2={X(hi)} y1={y} y2={y} stroke={text} strokeOpacity={0.2} strokeWidth={2} />
               {r.ms.slice().reverse().map(m => (
-                <circle key={m.mgr} cx={X(m.avg)} cy={y} r={Math.min(10, 4 + Math.sqrt(m.n))} fill={colorOf(m.mgr)} fillOpacity={mgrFilter && m.mgr !== mgrFilter ? 0.25 : 0.95} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} style={hot} onClick={() => drill.open(plV(r.name, r.pos))}
+                <circle key={m.mgr} cx={X(m.avg)} cy={y} r={Math.min(10, 4 + Math.sqrt(m.n))} fill={colorOf(m.mgr)} fillOpacity={mgrFilter && m.mgr !== mgrFilter ? 0.25 : 0.95} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1.5} style={hot} onClick={() => drill.open(plV(r.name, r.pos))}
                   onMouseMove={e => show(e, [`${r.name} with ${m.mgr}`, `${m.avg.toFixed(1)} points a start over ${m.n} starts (${m.years.join(', ')})`, ...r.ms.map(o => `${o.mgr}: ${o.avg.toFixed(1)} (${o.n})`)])} />
               ))}
               <text x={W - 4} y={y + 4} textAnchor="end" fontSize={11} fill={text} style={{ fontVariantNumeric: 'tabular-nums' }}>{(hi - lo).toFixed(1)}</text>
@@ -485,7 +485,7 @@ export function Streaming({ data, keep, colorOf, d, text, muted, border, effecti
           <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle" fontSize={9} fill={muted}>different {pos === 'K' ? 'kickers' : 'defenses'} started that season</text>
           <line x1={X(1)} y1={Y(my + b * (1 - mx))} x2={X(xMax - 1)} y2={Y(my + b * (xMax - 1 - mx))} stroke={text} strokeOpacity={0.35} strokeDasharray="4 3" />
           {pts.map(p => (
-            <circle key={p.year + p.mgr} cx={X(p.distinct) + ((p.year % 7) - 3) * 1.6} cy={Y(p.vs)} r={4.5} fill={colorOf(p.mgr)} fillOpacity={0.85} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.2} style={hot} onClick={() => drill.open({ type: 'team', mgr: p.mgr, year: p.year })}
+            <circle key={p.year + p.mgr} cx={X(p.distinct) + ((p.year % 7) - 3) * 1.6} cy={Y(p.vs)} r={4.5} fill={colorOf(p.mgr)} fillOpacity={0.85} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1.2} style={hot} onClick={() => drill.open({ type: 'team', mgr: p.mgr, year: p.year })}
               onMouseMove={e => show(e, [`${p.mgr} ${p.year}`, `${p.distinct} different ${pos} in ${p.n} starts`, `${p.ppg.toFixed(1)} a start (${fmt(p.vs)} vs league)`, `Most used: ${p.top[0]} (${p.top[1]})`])} />
           ))}
         </svg>

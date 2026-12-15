@@ -163,7 +163,7 @@ export function ComebackOdds({ weeks, teams, colorOf, d, text, muted, border, ef
                       <rect x={x + 1} y={y + 1} width={cs - 2} height={cs - 2} rx={2} fill={c ? greenRamp(rate(c), d) : 'none'} stroke={c ? 'none' : border} strokeDasharray={c ? undefined : '2 2'} />
                       {c && !effectiveMobile && <text x={x + cs / 2} y={y + cs / 2 + 4} textAnchor="middle" fontSize={10} fill={rate(c) > 0.55 ? '#fff' : text}>{pct(rate(c))}</text>}
                       {here.map((r, k) => (
-                        <circle key={r.tid} cx={x + 6 + (k % 4) * 6} cy={y + 6 + Math.floor(k / 4) * 6} r={effectiveMobile ? 2.5 : 3.2} fill={colorOf(r.slug)} stroke={d ? '#252b39' : '#fff'} strokeWidth={1} />
+                        <circle key={r.tid} cx={x + 6 + (k % 4) * 6} cy={y + 6 + Math.floor(k / 4) * 6} r={effectiveMobile ? 2.5 : 3.2} fill={colorOf(r.slug)} stroke={d ? 'var(--fc-card)' : '#fff'} strokeWidth={1} />
                       ))}
                     </g>
                   )
@@ -386,7 +386,7 @@ export function StandingsRace({ weeks, teams, colorOf, d, text, muted, border, e
           return (
             <g key={l.tid} opacity={dim ? 0.18 : 1} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: l.tid })} onMouseMove={e => { setHover(l.tid); show(e, [`${l.mgr} · ${y}`, `${ordinal(last.rank)} after week ${last.n} (${last.w}-${last.l})`, `best ${ordinal(Math.min(...l.pts.map(p => p.rank)))}, worst ${ordinal(Math.max(...l.pts.map(p => p.rank)))}`, ...(l.t?.playoff_result ? [`finished: ${l.t.playoff_result}`] : [])]) }}>
               <path d={'M' + l.pts.map(p => `${X(p.n)},${Y(p.rank)}`).join('L')} fill="none" stroke={colorOf(l.slug)} strokeWidth={hot ? 4 : 2.5} strokeLinejoin="round" />
-              {l.pts.map(p => <circle key={p.n} cx={X(p.n)} cy={Y(p.rank)} r={hot ? 4 : 3} fill={colorOf(l.slug)} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} />)}
+              {l.pts.map(p => <circle key={p.n} cx={X(p.n)} cy={Y(p.rank)} r={hot ? 4 : 3} fill={colorOf(l.slug)} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1.5} />)}
               <text x={L - 8} y={Y(first.rank) + 4} textAnchor="end" fontSize={11} fill={text}>{l.mgr}</text>
               <text x={W - R + 8} y={Y(last.rank) + 4} fontSize={11} fill={text} fontWeight={l.t?.playoff_result === 'Champion' ? 600 : 400}>{ordinal(last.rank)} {l.mgr}{l.t?.playoff_result === 'Champion' ? ' 🏆' : ''}</text>
             </g>
@@ -487,7 +487,7 @@ export function StandingsSignal({ weeks, teams, d, text, muted, border, effectiv
             <line x1={SX(0)} y1={SY(0)} x2={SX(1)} y2={SY(1)} stroke={text} strokeOpacity={0.25} strokeDasharray="3 3" />
             <text x={(L + W - R) / 2} y={H - 3} textAnchor="middle" fontSize={9} fill={muted}>all-play % through week {sel.n}</text>
             {sel.ap.map((v, i) => (
-              <circle key={i} cx={SX(v)} cy={SY(sel.post[i])} r={4} style={{ cursor: 'pointer' }} onClick={() => sel.who[i] && drill.open({ type: 'team', id: sel.who[i].id })} fill={colorOf(sel.who[i]?.manager?.slug)} fillOpacity={0.8} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1}
+              <circle key={i} cx={SX(v)} cy={SY(sel.post[i])} r={4} style={{ cursor: 'pointer' }} onClick={() => sel.who[i] && drill.open({ type: 'team', id: sel.who[i].id })} fill={colorOf(sel.who[i]?.manager?.slug)} fillOpacity={0.8} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1}
                 onMouseMove={e => show(e, [`${sel.who[i]?.manager?.name} ${sel.who[i]?.season?.year}`, `all-play through week ${sel.n}: ${pct(v)}`, `rest of season: ${pct(sel.post[i])}`, `finished ${sel.who[i]?.final_standing ? ordinal(sel.who[i].final_standing) : '—'}`])} />
             ))}
           </svg>
@@ -581,7 +581,7 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
                 )
               })}
               {champs.filter(i => i[k] != null).map(i => (
-                <circle key={i.id} cx={X(i[k])} cy={y} r={6} fill={d ? '#d28e05' : '#f2a600'} stroke={d ? '#252b39' : '#ede9e2'} strokeWidth={1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: i.id })}
+                <circle key={i.id} cx={X(i[k])} cy={y} r={6} fill={d ? '#d28e05' : '#f2a600'} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: i.id })}
                   onMouseMove={e => show(e, [`🏆 ${i.name} ${i.year}`, `${label}: ${fmt(i[k])}`])} />
               ))}
               {items.filter(i => !i.done && i[k] != null && i.id !== sel?.id).map(i => (
@@ -590,7 +590,7 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
               ))}
               {sel && sel[k] != null && (
                 <g style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: sel.id })}>
-                  <circle cx={X(sel[k])} cy={y} r={8} fill={d ? '#252b39' : '#fff'} stroke={colorOf(sel.slug)} strokeWidth={3.5} />
+                  <circle cx={X(sel[k])} cy={y} r={8} fill={d ? 'var(--fc-card)' : '#fff'} stroke={colorOf(sel.slug)} strokeWidth={3.5} />
                   <text x={Math.min(W - R - 30, Math.max(L + 30, X(sel[k])))} y={y - 22} textAnchor="middle" fontSize={11} fontWeight={600} fill={text}>{sel.name} {fmt(sel[k])}</text>
                 </g>
               )}
