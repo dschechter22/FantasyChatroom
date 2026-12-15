@@ -24,6 +24,7 @@ import { BenchPoints, StartSit, ProjectionLuck, Nemesis, PlayoffMoments, BoomBus
 import { teamSources, DraftedVsAdded, RosterBuild } from '../../components/LineupCharts'
 import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart, OUTCOMES } from '../../components/PowerScoreCharts'
+import { PositionBattles, TradeNetwork, EveryScore, SeasonChaos } from '../../components/InsightCharts'
 
 const MANAGER_COLORS = [
   '#4285F4', '#34A853', '#FBBC04', '#EA4335', '#46BDC6',
@@ -651,6 +652,10 @@ export default function GraphsPage() {
           <WeeklyHeatmap weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
         </ChartCard>
 
+        <ChartCard t={cardTheme} title="Every Score" subtitle="Every regular-season score each manager has posted, one dot per game. Shows the shape behind the averages: tight, streaky, or long boom tails. Hover a dot; click it for the game.">
+          <EveryScore weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
         {/* Bad-luck weeks */}
         <ChartCard t={cardTheme} title="Bad-Luck Weeks" subtitle="Unlucky loss = a top-3 score that week that still lost. Lucky win = a bottom-3 score that still won. Sorted by net luck; hover a bar for the games.">
           <LuckWeeks weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
@@ -659,6 +664,10 @@ export default function GraphsPage() {
         {/* Streaks */}
         <ChartCard t={cardTheme} title="Streaks" subtitle="The longest runs in league history, carried across seasons. Pick a streak type; hover a row for the games.">
           <Streaks weeks={weekly} managers={allManagers.filter(([s]) => selectedManagers.includes(s))} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Trade Network" subtitle="Who trades with whom, and who came out ahead. Hover a manager to isolate their deals, hover a line for the trades.">
+          {lineupWeekly && allDraftPicks.length ? <TradeNetwork data={lineupWeekly} drafted={draftedBy} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
         </ChartCard>
 
         </>}
@@ -728,6 +737,10 @@ export default function GraphsPage() {
 
         <ChartCard t={cardTheme} title="Standings Race" subtitle="Where every team sat in the standings after each week of a season.">
           <StandingsRace weeks={weekly} teams={teams} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        </ChartCard>
+
+        <ChartCard t={cardTheme} title="Season Chaos Index" subtitle="Every regular season ranked from most chaotic to most predictable. Hover a season for what drove its score; click it for the full season.">
+          <SeasonChaos weeks={weekly} teams={teams} currentYear={currentYear} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
         </ChartCard>
 
         <ChartCard t={cardTheme} title="When the Standings Stop Lying" subtitle="How much a team's first N weeks tell you about how it plays the rest of the way. Click a week on the left to see every team at that point.">
@@ -820,6 +833,10 @@ export default function GraphsPage() {
           <PlayerFilterBar f={lineupFilter} managers={lineupManagers} years={lineupYears} showPlayer={false} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter lineup charts" />
           <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Built from ESPN&apos;s week-by-week lineups, 2019 on (ESPN keeps none from earlier).</p>
         </div>
+
+        <ChartCard t={cardTheme} title="Position Battles" subtitle="Every game split slot by slot: where each manager wins and loses their matchups, and which positions decided games on their own. Hover a cell.">
+          {lineupWeekly ? <PositionBattles data={lineupWeekly} keep={keepLineup} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
+        </ChartCard>
 
         <ChartCard t={cardTheme} title="Points Left on the Bench" subtitle="How close each manager's lineups came to the best one their roster allowed, and the losses one swap would have won. Hover a row.">
           {lineupWeekly ? <BenchPoints data={lineupWeekly} keep={keepLineup} colorOf={colorByName} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} /> : loadingLineups}
