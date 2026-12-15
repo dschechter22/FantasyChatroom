@@ -5,9 +5,11 @@ import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
 import RosterDrawer from '../../components/RosterDrawer'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
 
 export default function SeasonPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, highlight, green, red, gold, blue } = useLayout()
+  const powerIndex = usePowerIndex()
 
   const [seasons, setSeasons] = useState([])
   const [selectedYear, setSelectedYear] = useState(2025)
@@ -121,13 +123,10 @@ export default function SeasonPage() {
       const allPlayWinPct = weeks.length > 0 ? allPlaySum[t.id] / weeks.length : 0
       return { t, winPct, avgScore, medianScore, allPlayWinPct }
     })
-    const maxWin = Math.max(...teamMetrics.map(r => r.winPct))
-    const maxAvg = Math.max(...teamMetrics.map(r => r.avgScore))
-    const maxMed = Math.max(...teamMetrics.map(r => r.medianScore))
-    const maxAp = Math.max(...teamMetrics.map(r => r.allPlayWinPct))
+    // Power score on the league's all-time scale (lib/powerScore.js)
     const composites = teamMetrics.map(r => {
-      const score = ((r.winPct / (maxWin || 1) * 100 * 2) + (r.avgScore / (maxAvg || 1) * 100 * 4) + (r.allPlayWinPct / (maxAp || 1) * 100 * 2) + (r.medianScore / (maxMed || 1) * 100 * 2)) / 10
-      return { t: r.t, score: parseFloat(score.toFixed(2)), winPct: r.winPct, avgScore: r.avgScore }
+      const score = powerIndex?.byTeam[r.t.id]
+      return { t: r.t, score: score != null ? parseFloat(score.toFixed(1)) : null, winPct: r.winPct, avgScore: r.avgScore }
     })
     const getLuck = (t) => parseFloat((t.wins - (allPlaySum[t.id] || 0)).toFixed(2))
     let highGame = null
@@ -174,8 +173,9 @@ export default function SeasonPage() {
       const secondW = getWins(weeks.slice(halfPoint))
       if (!bestSecondHalf || (secondW - firstW) > bestSecondHalf.improvement) bestSecondHalf = { t, improvement: secondW - firstW, firstW, secondW }
     })
-    const mostDominant = [...composites].sort((a, b) => b.score - a.score)[0]
-    const worstSeason = [...composites].sort((a, b) => a.score - b.score)[0]
+    const scored = composites.filter(c => c.score != null)
+    const mostDominant = [...scored].sort((a, b) => b.score - a.score)[0]
+    const worstSeason = [...scored].sort((a, b) => a.score - b.score)[0]
     const closeCount = {}
     teams.forEach(t => { closeCount[t.id] = 0 })
     regMatchups.forEach(m => {
@@ -202,8 +202,8 @@ export default function SeasonPage() {
         if (!loserTeam?.made_playoffs || !winnerTeam?.made_playoffs) return
         const loserComp = composites.find(c => c.t.id === loserTeam.id)
         const winnerComp = composites.find(c => c.t.id === winnerTeam.id)
-        if (loserComp && winnerComp && loserComp.score > winnerComp.score)
-          upsets.push({ loserTeam, loserComp, winnerTeam, winnerComp, gap: parseFloat((loserComp.score - winnerComp.score).toFixed(2)) })
+        if (loserComp?.score != null && winnerComp?.score != null && loserComp.score > winnerComp.score)
+          upsets.push({ loserTeam, loserComp, winnerTeam, winnerComp, gap: parseFloat((loserComp.score - winnerComp.score).toFixed(1)) })
       })
       if (upsets.length > 0) choker = upsets.sort((a, b) => b.gap - a.gap)[0]
     }

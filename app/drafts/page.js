@@ -2,9 +2,11 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import { FPTS_STATIC } from '../../lib/fptsStatic'
-import Nav from '../../components/Nav'
+import Nav, { SYNC_EVENT } from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
+import { usePowerIndex } from '../../hooks/usePowerIndex'
+import PlayerFilterBar, { usePlayerFilters, matchesFilters } from '../../components/PlayerFilters'
 export const dynamic = 'force-dynamic'
 
 const POS_COLORS = { QB: '#4285F4', RB: '#34A853', WR: '#FBBC04', TE: '#EA4335', K: '#46BDC6', 'D/ST': '#888888' }
@@ -86,6 +88,7 @@ const normName = (s) => (s || '')
 
 export default function DraftsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, green, red, gold, blue } = useLayout()
+  const powerIndex = usePowerIndex()
   const [tab, setTab] = useState('by-year')
   const [expanded, setExpanded] = useState(null) // { manager, year }
   const [intelExpanded, setIntelExpanded] = useState(null) // { mgr, yr } for draft intel tab
@@ -113,6 +116,15 @@ export default function DraftsPage() {
 
   useEffect(() => { setMounted(true) }, [])
 
+  // Re-fetch picks when the background ESPN sync lands (it imports the
+  // current season's draft the first time it sees one)
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    const bump = e => { e.preventDefault(); setReloadKey(k => k + 1) }
+    window.addEventListener(SYNC_EVENT, bump)
+    return () => window.removeEventListener(SYNC_EVENT, bump)
+  }, [])
+
   useEffect(() => {
     const load = async () => {
       let all = [], from = 0
@@ -132,11 +144,14 @@ export default function DraftsPage() {
       }))
       setAllPicks(rows)
       const years = [...new Set(rows.map(p => p.season))].sort((a, b) => b - a)
-      setDbSeasons(years)
-      if (years.length) setSelectedYear(years[0])
+      setDbSeasons(prev => {
+        // first load, or a newly imported season: jump to the latest year
+        if (years.length && (!prev.length || !prev.includes(years[0]))) setSelectedYear(years[0])
+        return years
+      })
     }
     load()
-  }, [])
+  }, [reloadKey])
 
   useEffect(() => {
     const load = async () => {
@@ -326,22 +341,14 @@ export default function DraftsPage() {
       }
     })
 
-    // Power score relative to year peers
-    const byYear = {}
-    Object.entries(raw).forEach(([k, v]) => { if (!byYear[v._yr]) byYear[v._yr] = []; byYear[v._yr].push({ k, v }) })
-    Object.values(byYear).forEach(entries => {
-      const vals = entries.map(e => e.v)
-      const mxW = Math.max(...vals.map(v => v.winPct)) || 1
-      const mxA = Math.max(...vals.map(v => v.avgPF)) || 1
-      const mxP = Math.max(...vals.map(v => v.allPlayWinPct)) || 1
-      const mxM = Math.max(...vals.map(v => v.medianScore)) || 1
-      entries.forEach(({ k, v }) => {
-        raw[k].powerScore = parseFloat(((v.winPct / mxW * 100 * 2) + (v.avgPF / mxA * 100 * 4) + (v.allPlayWinPct / mxP * 100 * 2) + (v.medianScore / mxM * 100 * 2)) / 10)
-      })
+    // Power score on the league's all-time scale (lib/powerScore.js)
+    teamSeasons.forEach(t => {
+      const k = `${(t.manager?.name || '').toLowerCase().trim()}_${t.season?.year}`
+      if (raw[k]) raw[k].powerScore = powerIndex?.byTeam[t.id] ?? null
     })
 
     return raw
-  }, [teamSeasons, seasonMatchups])
+  }, [teamSeasons, seasonMatchups, powerIndex])
 
   // Board data for selected year
   const picks = useMemo(() => allPicks.filter(p => p.season === selectedYear), [allPicks, selectedYear])
@@ -671,6 +678,18 @@ export default function DraftsPage() {
 
   const successTable = useSortableTable(superlatives?.draftSuccessRates || [], { defaultKey: 'avgRaw', defaultDir: 'desc' })
   const careerTable = useSortableTable(superlatives?.careerStats || [], { defaultKey: 'avgVS', defaultDir: 'desc' })
+
+  // Player / manager / year filters for the player-level Draft Intel tables
+  const intelFilter = usePlayerFilters()
+  const fKey = [intelFilter.q, intelFilter.mgr, intelFilter.from, intelFilter.to].join('|')
+  const intelYears = useMemo(() => [...new Set(allPicks.map(p => p.season))].filter(Boolean).sort((a, b) => a - b), [allPicks])
+  const intelManagers = useMemo(() => [...new Set(allPicks.map(p => p.manager_name))].filter(Boolean).sort().map(m => [m, m]), [allPicks])
+  const boRows = useMemo(() => (draftIntel?.breakouts || []).filter(p => matchesFilters(intelFilter, { player: p.player_name, manager: p.manager_name, year: Number(p.season) })), [draftIntel, fKey])
+  const stackRows = useMemo(() => (draftIntel?.stackedDrafts || []).map(d => ({ ...d, wrList: d.wrs.join(', ') })).filter(d => matchesFilters(intelFilter, { player: [d.qb, ...d.wrs].join(' | '), manager: d.mgr, year: Number(d.yr) })), [draftIntel, fKey])
+  const p1Rows = useMemo(() => (draftIntel?.pick1s || []).filter(p => matchesFilters(intelFilter, { player: p.player_name, manager: p.manager_name, year: Number(p.season) })), [draftIntel, fKey])
+  const boTable = useSortableTable(boRows, { defaultKey: 'fptsRank', defaultDir: 'asc' })
+  const stackTable = useSortableTable(stackRows, { defaultKey: 'avgRaw', defaultDir: 'desc' })
+  const p1Table = useSortableTable(p1Rows, { defaultKey: 'season', defaultDir: 'desc' })
 
   if (!mounted) return null
 
@@ -1429,6 +1448,12 @@ export default function DraftsPage() {
         {/* ── DRAFT INTELLIGENCE ── */}
         {tab === 'intel' && (
           <div>
+            {draftIntel && (
+              <div style={{ marginBottom: '36px', padding: '14px 16px', border: `1px solid ${border}`, background: cardBg }}>
+                <PlayerFilterBar f={intelFilter} managers={intelManagers} years={intelYears} text={text} muted={muted} border={border} cardBg={cardBg} effectiveMobile={effectiveMobile} label="Filter player tables" />
+                <p style={{ fontSize: '11px', color: muted, marginTop: '8px' }}>Applies to Breakout Finder, QB–WR stacks and Pick #1 All-Time. Click any column header in those tables to sort.</p>
+              </div>
+            )}
             {!draftIntel ? <p style={{ color: muted }}>Loading…</p> : (() => {
               const Section = ({ title, children, mb = 48 }) => (
                 <div style={{ marginBottom: mb }}>
@@ -1624,21 +1649,21 @@ export default function DraftsPage() {
 
                   {/* 3. Breakout finder */}
                   <Section title="Breakout Finder — Drafted Outside Top 15, Finished Top 5">
-                    {draftIntel.breakouts.length === 0 ? <p style={{ color: muted, fontSize: '13px' }}>No breakouts found.</p> : (
+                    {boTable.rows.length === 0 ? <p style={{ color: muted, fontSize: '13px' }}>{intelFilter.active ? 'No breakouts match the filters.' : 'No breakouts found.'}</p> : (
                       <div style={{ overflowX: 'auto' }}>
                         <table style={{ borderCollapse: 'collapse', borderTop: `1px solid ${border}`, width: '100%' }}>
                           <thead><tr style={{ background: cardBg }}>
-                            <th style={hStyle()}>Player</th>
-                            <th style={hStyle('center')}>Pos</th>
-                            <th style={hStyle()}>Manager</th>
-                            <th style={hStyle('center')}>Year</th>
-                            <th style={hStyle('center')}>Rd</th>
-                            <th style={hStyle('center')}>Draft Rank</th>
-                            <th style={hStyle('center')}>EOY Rank</th>
-                            <th style={hStyle('right')}>Pts vs Slot</th>
+                            <th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('player_name', 'Player')} />
+                            <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('position', 'Pos')} />
+                            <th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('manager_name', 'Manager')} />
+                            <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('season', 'Year')} />
+                            <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('round', 'Rd')} />
+                            <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('draftPosRank', 'Draft Rank')} />
+                            <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('fptsRank', 'EOY Rank')} />
+                            <th style={{ ...hStyle('right'), cursor: 'pointer', userSelect: 'none' }} {...boTable.thSort('rawValue', 'Pts vs Slot')} />
                           </tr></thead>
                           <tbody>
-                            {draftIntel.breakouts.map((p, i) => (
+                            {boTable.rows.map((p, i) => (
                               <tr key={`${p.player_name}${p.season}`} style={{ background: i % 2 === 0 ? 'transparent' : rowAlt }}>
                                 <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif" }}>
                                   {p.playerId ? <a href={`/players/${p.playerId}`} style={{ color: text, textDecoration: 'none' }} onMouseOver={e=>e.currentTarget.style.textDecoration='underline'} onMouseOut={e=>e.currentTarget.style.textDecoration='none'}>{p.player_name}</a> : p.player_name}
@@ -1887,13 +1912,13 @@ export default function DraftsPage() {
                         color={draftIntel.stackAvg != null && draftIntel.noStackAvg != null ? ptsColor(draftIntel.stackAvg - draftIntel.noStackAvg) : muted}
                       />
                     </div>
-                    {draftIntel.stackedDrafts.length > 0 && (
+                    {stackTable.rows.length > 0 && (
                       <div style={{ overflowX: 'auto' }}>
                         <table style={{ borderCollapse: 'collapse', borderTop: `1px solid ${border}`, width: '100%' }}>
                           <thead><tr style={{ background: cardBg }}>
-                            <th style={hStyle()}>Manager</th><th style={hStyle('center')}>Year</th><th style={hStyle()}>QB</th><th style={hStyle()}>Stacked WR(s)</th><th style={hStyle('right')}>Avg Pts vs Slot</th>
+                            <th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...stackTable.thSort('mgr', 'Manager')} /><th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...stackTable.thSort('yr', 'Year')} /><th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...stackTable.thSort('qb', 'QB')} /><th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...stackTable.thSort('wrList', 'Stacked WR(s)')} /><th style={{ ...hStyle('right'), cursor: 'pointer', userSelect: 'none' }} {...stackTable.thSort('avgRaw', 'Avg Pts vs Slot')} />
                           </tr></thead>
-                          <tbody>{draftIntel.stackedDrafts.sort((a,b)=>b.avgRaw-a.avgRaw).map((d, i) => (
+                          <tbody>{stackTable.rows.map((d, i) => (
                             <tr key={`${d.mgr}${d.yr}`} style={{ background: i % 2 === 0 ? 'transparent' : rowAlt }}>
                               <td style={cStyle()}>{d.mgr}</td>
                               <td style={{ ...cStyle('center'), color: muted }}>{d.yr}</td>
@@ -1912,17 +1937,20 @@ export default function DraftsPage() {
                     <div style={{ overflowX: 'auto' }}>
                       <table style={{ borderCollapse: 'collapse', borderTop: `1px solid ${border}`, width: '100%' }}>
                         <thead><tr style={{ background: cardBg }}>
-                          <th style={hStyle('center')}>Year</th>
-                          <th style={hStyle()}>Player</th>
-                          <th style={hStyle('center')}>Pos</th>
-                          <th style={hStyle()}>Manager</th>
-                          <th style={hStyle('right')}>EOY Pts</th>
-                          <th style={hStyle('right')}>Pts vs Slot</th>
-                          <th style={hStyle('center')}>EOY Rank</th>
-                          <th style={hStyle('center')}>Grade</th>
+                          <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('season', 'Year')} />
+                          <th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('player_name', 'Player')} />
+                          <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('position', 'Pos')} />
+                          <th style={{ ...hStyle(), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('manager_name', 'Manager')} />
+                          <th style={{ ...hStyle('right'), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('fpts', 'EOY Pts')} />
+                          <th style={{ ...hStyle('right'), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('rawValue', 'Pts vs Slot')} />
+                          <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('fptsRank', 'EOY Rank')} />
+                          <th style={{ ...hStyle('center'), cursor: 'pointer', userSelect: 'none' }} {...p1Table.thSort('gl', 'Grade')} />
                         </tr></thead>
                         <tbody>
-                          {draftIntel.pick1s.map((p, i) => {
+                          {p1Table.rows.length === 0 && (
+                            <tr><td colSpan={8} style={{ ...cStyle(), color: muted }}>No #1 picks match the filters.</td></tr>
+                          )}
+                          {p1Table.rows.map((p, i) => {
                             const glColor = p.gl ? (p.gl === 'A+' || p.gl === 'A' || p.gl === 'B+' || p.gl === 'B-' ? green : p.gl === 'F' || p.gl === 'D-' || p.gl === 'D+' ? red : text) : muted
                             return (
                               <tr key={p.season} style={{ background: i % 2 === 0 ? 'transparent' : rowAlt }}>

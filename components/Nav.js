@@ -8,12 +8,49 @@ import { SECTIONS, sectionHasPath } from '../lib/nav'
 // page's state -- hits the same admin-sync proxy the Sportsbook page's own
 // "Sync Live From ESPN Now" button uses, letting the current week's real
 // ESPN scores land without digging into Sportsbook -> Props -> admin first.
+// Pages that load league data listen for this and re-fetch.
+export const SYNC_EVENT = 'fc:espn-synced'
+const AUTO_KEY = 'fc:lastAutoSync'
+const AUTO_GAP_MS = 10 * 60 * 1000
+let autoRun = null // shared by every mount of the button (dev double-mounts, page changes)
+
 function SyncEspnButton({ muted, border }) {
-  const [status, setStatus] = useState('idle') // idle | working | done | error
+  const [status, setStatus] = useState('idle') // idle | auto | working | done | error
   const [msg, setMsg] = useState('')
 
+  // Keep the site current on its own: on page load, quietly run the sync if
+  // this browser hasn't in the last 10 minutes (the server throttles too).
+  useEffect(() => {
+    if (!autoRun) {
+      let last = 0
+      try { last = Number(localStorage.getItem(AUTO_KEY)) || 0 } catch {}
+      if (Date.now() - last < AUTO_GAP_MS) return
+      try { localStorage.setItem(AUTO_KEY, String(Date.now())) } catch {}
+      autoRun = fetch('/api/auto-sync', { cache: 'no-store' })
+        .then(r => r.json())
+        .then(data => {
+          // a page that re-fetches on its own calls preventDefault(); otherwise offer a reload
+          const handled = data.ran && data.ok ? !window.dispatchEvent(new Event(SYNC_EVENT, { cancelable: true })) : true
+          return { ...data, handled }
+        })
+        .catch(() => ({}))
+        .finally(() => setTimeout(() => { autoRun = null }, 0))
+    }
+    let alive = true
+    setStatus('auto')
+    autoRun.then(data => {
+      if (!alive) return
+      setStatus(data.ran && data.ok ? (data.handled ? 'done' : 'fresh') : 'idle')
+      setMsg(data.ran ? (data.ok ? `Auto-synced week ${data.week}` : `Auto-sync: ${data.errors?.[0] || 'failed'}`) : '')
+      setTimeout(() => { if (alive) setStatus(s => (s === 'done' ? 'idle' : s)) }, 4000)
+      setTimeout(() => { if (alive) setStatus(s => (s === 'fresh' ? 'idle' : s)) }, 20000)
+    })
+    return () => { alive = false }
+  }, [])
+
   const run = async () => {
-    if (status === 'working') return
+    if (status === 'fresh') { window.location.reload(); return }
+    if (status === 'working' || status === 'auto') return
     setStatus('working')
     setMsg('')
     try {
@@ -28,6 +65,7 @@ function SyncEspnButton({ muted, border }) {
       } else {
         setStatus('done')
         setMsg(`Week ${data.week} synced`)
+        window.dispatchEvent(new Event(SYNC_EVENT, { cancelable: true }))
       }
     } catch (e) {
       setStatus('error')
@@ -36,15 +74,15 @@ function SyncEspnButton({ muted, border }) {
     setTimeout(() => { setStatus('idle'); setMsg('') }, 6000)
   }
 
-  const label = status === 'working' ? 'Syncing…' : status === 'done' ? 'Synced ✓' : status === 'error' ? 'Sync failed' : 'Sync ESPN'
+  const label = status === 'fresh' ? 'New data ↻' : status === 'auto' ? 'Updating…' : status === 'working' ? 'Syncing…' : status === 'done' ? 'Synced ✓' : status === 'error' ? 'Sync failed' : 'Sync ESPN'
 
   return (
     <button
       onClick={run}
-      disabled={status === 'working'}
+      disabled={status === 'working' || status === 'auto'}
       className="fc-btn"
-      title={msg || 'Pull the current week\'s live scores from ESPN'}
-      style={{ color: status === 'error' ? '#c0392b' : status === 'done' ? '#2a9d5c' : muted, borderColor: border }}
+      title={status === 'fresh' ? 'ESPN data was just refreshed in the background. Click to reload this page.' : msg || 'Pull the current week\'s live scores from ESPN'}
+      style={{ color: status === 'error' ? '#c0392b' : status === 'done' || status === 'fresh' ? '#2a9d5c' : muted, borderColor: border }}
     >
       {label}
     </button>

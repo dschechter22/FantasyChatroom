@@ -4,6 +4,7 @@ import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
 import { downloadCSV, downloadJSON } from '../../lib/exportUtils'
 import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
+import { buildPowerIndex } from '../../lib/powerScore'
 
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST']
 const todayStr = () => new Date().toISOString().slice(0, 10)
@@ -80,7 +81,7 @@ export default function ExportPage() {
     load()
   }, [])
 
-  // Power score + luck per team-season (same formula used on All-Time Teams / Managers pages)
+  // Power score + luck per team-season (power score from lib/powerScore.js, as on every page)
   const teamStats = useMemo(() => {
     if (teams.length === 0 || matchups.length === 0) return {}
     const result = {}
@@ -121,25 +122,13 @@ export default function ExportPage() {
       const allPlayWinPct = weeks.length > 0 ? allPlayTotal / weeks.length : 0
       result[t.id] = { luck, winPct, avgScore, medianScore: median(scores), allPlayWinPct, _needsNorm: true }
     })
-    const yearGroups = {}
+    // Power score on the league's all-time scale (lib/powerScore.js)
+    const { byTeam } = buildPowerIndex(matchups, teams)
     teams.forEach(t => {
-      const yr = t.season?.year
-      if (!yearGroups[yr]) yearGroups[yr] = []
-      yearGroups[yr].push(t)
-    })
-    Object.values(yearGroups).forEach(seasonTeams => {
-      const stats = seasonTeams.map(t => result[t.id]).filter(s => s?._needsNorm)
-      if (stats.length === 0) return
-      const maxWin = Math.max(...stats.map(s => s.winPct))
-      const maxAvg = Math.max(...stats.map(s => s.avgScore))
-      const maxMed = Math.max(...stats.map(s => s.medianScore))
-      const maxAp = Math.max(...stats.map(s => s.allPlayWinPct))
-      seasonTeams.forEach(t => {
-        const s = result[t.id]
-        if (!s?._needsNorm) return
-        const powerScore = ((s.winPct / (maxWin || 1) * 100 * 2) + (s.avgScore / (maxAvg || 1) * 100 * 4) + (s.allPlayWinPct / (maxAp || 1) * 100 * 2) + (s.medianScore / (maxMed || 1) * 100 * 2)) / 10
-        result[t.id] = { luck: s.luck, powerScore: parseFloat(powerScore.toFixed(2)) }
-      })
+      const s = result[t.id]
+      if (!s?._needsNorm) return
+      const ps = byTeam[t.id]
+      result[t.id] = { luck: s.luck, powerScore: ps != null ? parseFloat(ps.toFixed(2)) : null }
     })
     return result
   }, [teams, matchups])
