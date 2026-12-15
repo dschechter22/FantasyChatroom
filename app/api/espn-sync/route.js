@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { fetchEspnWeek, parseEspnWeek } from '../../../lib/espnFantasy'
 import { fetchSleeperCurrentWeek } from '../../../lib/sleeperProjections'
+import { REG_SEASON_WEEKS } from '../../../lib/schedule'
 import { generateWeekBoard, generateFutures, generateProps } from '../../../lib/sportsbookGen'
 
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
@@ -119,11 +120,19 @@ export async function GET(request) {
         .or(`and(home_team_id.eq.${home.id},away_team_id.eq.${away.id}),and(home_team_id.eq.${away.id},away_team_id.eq.${home.id})`)
         .limit(1)
       const existing = existingRows?.[0]
+      // Playoff and consolation games must never be stored as regular-season
+      // games (the column defaults to false), or every page that reads
+      // is_playoff = false would count them in standings, averages and tiebreaks.
+      const flags = {
+        is_playoff: m.tier !== 'NONE' || week > REG_SEASON_WEEKS,
+        is_consolation: m.tier.startsWith('LOSERS'),
+      }
       if (existing) {
         const flipped = existing.home_team_id === away.id
         await supabase.from('matchups').update({
           home_score: flipped ? m.awayScore : m.homeScore,
           away_score: flipped ? m.homeScore : m.awayScore,
+          ...flags,
         }).eq('id', existing.id)
       } else {
         // A 0-0 game hasn't started: don't create the row yet, or every page that
@@ -133,6 +142,7 @@ export async function GET(request) {
         await supabase.from('matchups').insert({
           season_id: season.id, week, home_team_id: home.id, away_team_id: away.id,
           home_score: m.homeScore, away_score: m.awayScore, league_id: home.league_id,
+          ...flags,
         })
       }
       result.matchupsSynced++

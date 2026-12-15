@@ -11,6 +11,7 @@ import {
 import { REG_SEASON_WEEKS, buildFixtures } from '../../lib/schedule'
 import { groupEntriesByTeam } from '../../lib/rosters'
 import { gradeWeek, modelRecord, superlatives } from '../../lib/postweek'
+import { seedOrder, buildBracket, simulateBracket, ROUND_NAMES } from '../../lib/playoffs'
 export const dynamic = 'force-dynamic'
 
 const SIMS = 5000
@@ -26,6 +27,7 @@ export default function PostweekPage() {
   const [selectedYear, setSelectedYear] = useState(null)
   const [teams, setTeams] = useState([])
   const [matchups, setMatchups] = useState([])
+  const [poGames, setPoGames] = useState([])
   const [rosterProj, setRosterProj] = useState({})
   const [baseline, setBaseline] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -56,10 +58,14 @@ export default function PostweekPage() {
       supabase.from('teams')
         .select('*, manager:manager_id(name, slug, id), season:season_id(year)')
         .eq('league_id', LEAGUE_ID),
-    ]).then(async ([mRes, tRes]) => {
+      fetchAll(() => supabase.from('matchups')
+        .select('*, home_team:home_team_id(id, team_name), away_team:away_team_id(id, team_name), season:season_id(year)')
+        .eq('league_id', LEAGUE_ID).or('is_playoff.eq.true,is_consolation.eq.true,is_mol_bowl.eq.true')),
+    ]).then(async ([mRes, tRes, pRes]) => {
       const t = (tRes.data || []).filter(x => x.season?.year === selectedYear)
       setTeams(t)
       setMatchups((mRes.data || []).filter(x => x.season?.year === selectedYear))
+      setPoGames((pRes.data || []).filter(x => x.season?.year === selectedYear))
       // Earlier seasons set the scoring scale for this one without saying
       // anything about any individual team.
       setBaseline(leagueBaseline((mRes.data || []).filter(x => x.season?.year < selectedYear)))
@@ -77,9 +83,10 @@ export default function PostweekPage() {
   }, [selectedYear])
 
   const isCurrentSeason = seasons.length > 0 && selectedYear === seasons[0].year
+  // Regular-season weeks, then any playoff weeks with results in.
   const playedWeeks = useMemo(
-    () => [...new Set(matchups.filter(isPlayed).map(m => m.week))].sort((a, b) => a - b),
-    [matchups],
+    () => [...new Set([...matchups, ...poGames].filter(isPlayed).map(m => m.week))].sort((a, b) => a - b),
+    [matchups, poGames],
   )
 
   // Default to the most recent completed week.
@@ -98,9 +105,10 @@ export default function PostweekPage() {
     isCurrentSeason ? REG_SEASON_WEEKS : 0,
   ) || REG_SEASON_WEEKS
 
+  const isPO = !!week && week > regWeeks
   const games = useMemo(
-    () => (week ? gradeWeek({ teams, matchups, rosterProj, baseline, week }) : []),
-    [teams, matchups, rosterProj, baseline, week],
+    () => (week ? gradeWeek({ teams, matchups, rosterProj, baseline, week, games: isPO ? poGames : undefined }) : []),
+    [teams, matchups, poGames, rosterProj, baseline, week, isPO],
   )
 
   const awards = useMemo(() => superlatives(games), [games])
@@ -116,9 +124,29 @@ export default function PostweekPage() {
     [teams, matchups, rosterProj, baseline, week],
   )
 
+  // Playoff week: title odds entering the week and leaving it.
+  const poSwing = useMemo(() => {
+    if (!isPO || !after || !after.rows.some(r => r.rating > 0)) return null
+    const seeds = seedOrder(after.rows)
+    const firstWeek = Math.min(regWeeks + 1, ...poGames.map(m => m.week))
+    const args = { seeds, poGames, firstWeek, year: selectedYear }
+    const bBefore = buildBracket({ ...args, throughWeek: week - 1 })
+    const bAfter = buildBracket({ ...args, throughWeek: week })
+    const before = simulateBracket({ bracket: bBefore, ratingsById: after.byId, sims: SIMS })
+    const now = simulateBracket({ bracket: bAfter, ratingsById: after.byId, sims: SIMS })
+    const round = bAfter.games.find(g => g.week === week)?.round ?? 0
+    const rows = Object.keys(now).map(id => ({
+      id, name: after.byId[id]?.name || '?', seed: bAfter.seedOf[id],
+      final: [before[id].final, now[id].final],
+      title: [before[id].title, now[id].title],
+      titleDelta: now[id].title - before[id].title,
+    })).sort((x, y) => y.title[1] - x.title[1] || x.seed - y.seed)
+    return { rows, round }
+  }, [isPO, after, poGames, regWeeks, selectedYear, week])
+
   // Two simulations — the season as it looked before the week, and after it.
   useEffect(() => {
-    if (!week || !teams.length || !after) { setSwing(null); return }
+    if (!week || !teams.length || !after || isPO) { setSwing(null); return }
     const before = buildRatings({ teams, matchups, throughWeek: week - 1, rosterProj, baseline })
     if (!after.rows.some(r => r.rating > 0)) { setSwing(null); return }
     setSimming(true)
@@ -139,7 +167,7 @@ export default function PostweekPage() {
       setSimming(false)
     }, 0)
     return () => clearTimeout(id)
-  }, [week, teams, matchups, rosterProj, baseline, fixtures, regWeeks, after])
+  }, [week, teams, matchups, rosterProj, baseline, fixtures, regWeeks, after, isPO])
 
   const swingRows = useMemo(() => {
     if (!swing || !after) return []
@@ -222,7 +250,10 @@ export default function PostweekPage() {
             {seasons.map(s => <option key={s.year} value={s.year}>{seasonLabel(s.year)} — Year {s.season_number}</option>)}
           </select>
           <select value={week ?? ''} onChange={e => setWeek(parseInt(e.target.value))} style={inp} disabled={!playedWeeks.length}>
-            {playedWeeks.map(w => <option key={w} value={w}>Week {w}</option>)}
+            {playedWeeks.map(w => {
+              const r = w - regWeeks - 1
+              return <option key={w} value={w}>Week {w}{r >= 0 && ROUND_NAMES[r] ? ` · ${ROUND_NAMES[r]}` : ''}</option>
+            })}
           </select>
           {simming && <span style={{ fontSize: '10px', letterSpacing: '0.16em', textTransform: 'uppercase', color: muted }}>Simulating…</span>}
         </div>
@@ -275,6 +306,11 @@ export default function PostweekPage() {
                       <tr key={g.id} style={{ background: i % 2 === 0 ? 'transparent' : rowAlt }}>
                         <td style={{ ...cStyle('left'), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>
                           {g.a.name} <span style={{ fontSize: '11px', color: muted, fontFamily: "'Inter', sans-serif" }}>vs</span> {g.b.name}
+                          {(g.row?.is_consolation || g.row?.is_mol_bowl) && (
+                            <span style={{ fontSize: '9px', letterSpacing: '0.12em', textTransform: 'uppercase', color: muted, fontFamily: "'Inter', sans-serif", marginLeft: '8px' }}>
+                              {g.row.is_mol_bowl ? 'Mol Bowl' : 'Consolation'}
+                            </span>
+                          )}
                         </td>
                         <td style={cStyle()}>
                           <span style={{ fontWeight: '600' }}>{g.sA.toFixed(2)}</span>
@@ -305,8 +341,45 @@ export default function PostweekPage() {
               </p>
             </div>
 
+            {/* ── PLAYOFF WEEK: TITLE ODDS SWING ── */}
+            {poSwing && (
+              <div style={{ marginBottom: '48px' }}>
+                <SectionLabel>What Week {week} Changed · {ROUND_NAMES[poSwing.round]}</SectionLabel>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: `1px solid ${border}` }}>
+                    <thead>
+                      <tr style={{ background: cardBg }}>
+                        <th style={hStyle('left')}>Team</th>
+                        <th style={hStyle('center')}>Seed</th>
+                        {poSwing.round < 2 && <th style={hStyle()}>Make Final</th>}
+                        <th style={hStyle()}>Title</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {poSwing.rows.map((s, i) => (
+                        <tr key={s.id} style={{ background: i % 2 === 0 ? 'transparent' : rowAlt, opacity: s.title[1] === 0 && s.final[1] === 0 ? 0.55 : 1 }}>
+                          <td style={{ ...cStyle('left'), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>
+                            {s.name}
+                            {s.title[1] === 1 && <span style={{ marginLeft: '8px' }}>🏆</span>}
+                            {s.title[1] === 0 && s.title[0] > 0 && <span style={{ fontSize: '10px', color: red, marginLeft: '8px', fontFamily: "'Inter', sans-serif" }}>eliminated</span>}
+                          </td>
+                          <td style={cStyle('center')}>#{s.seed}</td>
+                          {poSwing.round < 2 && <td style={cStyle()}><Delta from={s.final[0]} to={s.final[1]} /></td>}
+                          <td style={cStyle()}><Delta from={s.title[0]} to={s.title[1]} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p style={{ fontSize: '11px', color: muted, marginTop: '10px', lineHeight: 1.7 }}>
+                  The rest of the bracket played out {SIMS.toLocaleString()} times before Week {week} and again after it, from
+                  regular-season form. No reseeding: the 1 seed meets the 4/5 winner and the 2 seed meets the 3/6 winner.
+                </p>
+              </div>
+            )}
+
             {/* ── PLAYOFF ODDS SWING ── */}
-            <div style={{ marginBottom: '48px' }}>
+            {!isPO && <div style={{ marginBottom: '48px' }}>
               <SectionLabel>What Week {week} Changed</SectionLabel>
               {!swing && !simming && <p style={{ fontSize: '13px', color: muted }}>Not enough results yet to simulate the rest of the season.</p>}
               {swing && (
@@ -346,10 +419,10 @@ export default function PostweekPage() {
                   </p>
                 </>
               )}
-            </div>
+            </div>}
 
             {/* ── LUCK ── */}
-            {after && after.weeksPlayed > 0 && (
+            {!isPO && after && after.weeksPlayed > 0 && (
               <div style={{ marginBottom: '48px' }}>
                 <SectionLabel>Record vs Deserved — through Week {week}</SectionLabel>
                 <div style={{ overflowX: 'auto' }}>
@@ -390,7 +463,7 @@ export default function PostweekPage() {
             {/* ── MODEL SCORECARD ── */}
             {record && record.games > 0 && (
               <div>
-                <SectionLabel>Line Accuracy — through Week {week}</SectionLabel>
+                <SectionLabel>Line Accuracy — regular season through Week {Math.min(week, regWeeks)}</SectionLabel>
                 <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: '1px', background: border, marginBottom: '14px' }}>
                   <div style={{ background: cardBg, padding: '18px' }}>
                     <div style={{ fontSize: '9px', letterSpacing: '0.16em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>Favorites</div>
