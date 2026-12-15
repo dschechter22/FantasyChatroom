@@ -10,6 +10,7 @@ import { resolveSchedule, REG_SEASON_WEEKS } from '../../lib/schedule'
 import { computeByeImpact } from '../../lib/byeWeeks'
 import TeamPanel from '../../components/TeamPanel'
 import { SvgTip } from '../../components/ChartTip'
+import PlayoffBracket from '../../components/PlayoffBracket'
 import { sortStandings } from '../../lib/tiebreak'
 import { clinchPicture } from '../../lib/clinch'
 import { loadEspnAvgs, normName } from '../../lib/espnAvgs'
@@ -58,6 +59,7 @@ export default function CurrentSeasonPage() {
   // it); `allMatchups` also keeps the 0-0 rows the sync creates for the coming
   // week, which only the "this week" card needs.
   const [matchups, setMatchups] = useState([])
+  const [poGames, setPoGames] = useState([])
   const [allMatchups, setAllMatchups] = useState([])
   const [teams, setTeams] = useState([])
   const [mounted, setMounted] = useState(false)
@@ -115,7 +117,9 @@ export default function CurrentSeasonPage() {
       .select('*, home_team:home_team_id(id, manager_id, team_name), away_team:away_team_id(id, manager_id, team_name), season:season_id(year)')
       .eq('league_id', LEAGUE_ID))
       .then(({ data }) => {
-        const rows = (data || []).filter(m => m.season?.year === SEASON_YEAR && !m.is_playoff)
+        const season = (data || []).filter(m => m.season?.year === SEASON_YEAR)
+        const rows = season.filter(m => !m.is_playoff && !m.is_consolation && !m.is_mol_bowl)
+        setPoGames(season.filter(m => m.is_playoff || m.is_consolation || m.is_mol_bowl))
         setAllMatchups(rows)
         setMatchups(rows.filter(isPlayed))
       })
@@ -677,6 +681,15 @@ export default function CurrentSeasonPage() {
               </table>
             </div>
             {clinchLegend}
+          </div>
+        )}
+
+        {/* ── SECTION: PLAYOFF BRACKET (once the regular season is over) ── */}
+        {teams.length > 0 && matchups.length > 0 && Math.max(...matchups.map(m => m.week)) >= REG_SEASON_WEEKS && (
+          <div style={{ marginBottom: '64px' }}>
+            <SectionLabel id="bracket">Playoff Bracket</SectionLabel>
+            <PlayoffBracket year={SEASON_YEAR} teams={teams} regMatchups={allMatchups} poGames={poGames} regWeeks={REG_SEASON_WEEKS}
+              onMolBowl={(id, on) => setPoGames(prev => prev.map(m => (m.id === id ? { ...m, is_mol_bowl: on } : m)))} />
           </div>
         )}
 

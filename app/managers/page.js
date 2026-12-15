@@ -306,6 +306,11 @@ export default function ManagersPage() {
         {/* Expanded detail */}
         {isSelected && (
           <div style={{ borderTop: `1px solid ${border}` }}>
+            {m.slug && (
+              <a href={`/managers/${m.slug}`} style={{ display: 'block', padding: '10px 16px', fontSize: '11px', letterSpacing: '0.12em', textTransform: 'uppercase', color: gold, textDecoration: 'none', borderBottom: `1px solid ${border}` }}>
+                Full career profile →
+              </a>
+            )}
             {/* Tab bar */}
             <div style={{ display: 'flex', borderBottom: `1px solid ${border}`, background: d ? '#212634' : '#e8e4dc', paddingLeft: '8px' }}>
               <TabBtn id={m.id} tab="stats" label="Stats" />
