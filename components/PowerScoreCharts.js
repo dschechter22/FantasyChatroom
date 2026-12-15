@@ -19,6 +19,7 @@ export function powerRows(teams, matchups) {
     return {
       id, name: t.manager?.name || t.team_name || '?', slug: t.manager?.slug, year: t.season.year,
       w: t.wins, l: t.losses, result: t.playoff_result || (inProgress ? 'In progress' : ''),
+      inProgress, made: !!t.made_playoffs, place: t.final_standing ?? null,
       current: t.season.year === currentYear, champ: t.playoff_result === 'Champion',
       score: x.score, rank: x.rank, of: x.of, games: x.games,
       ppg: x.ppg, lgPpg: x.leaguePpg, ppgVs: x.ppgVsLeague * 100,
@@ -45,6 +46,19 @@ const scoreColor = (score, pal) => {
 const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
 const LO = 10, HI = 95
 
+// Season outcome filter. A season still being played has no outcome yet, so
+// it only shows under "All seasons".
+const DEEP = ['Champion', 'Runner Up', 'Third Place']
+export const OUTCOMES = [
+  ['all', 'All seasons', null],
+  ['playoffs', 'Made playoffs', r => r.made || DEEP.includes(r.result)],
+  ['missed', 'Missed playoffs', r => !r.made && !DEEP.includes(r.result)],
+  ['semis', 'Semifinals', r => DEEP.includes(r.result) || (r.made && r.place != null && r.place <= 4)],
+  ['finals', 'Finals', r => r.result === 'Champion' || r.result === 'Runner Up'],
+  ['champ', 'Champion', r => r.result === 'Champion'],
+  ['mol', 'Mol Bowl', r => /mol bowl|sacko/i.test(r.result || '')],
+].map(([key, label, test]) => [key, label, test && (r => !r.inProgress && test(r))])
+
 export function PowerLegend({ d, muted, text, current, managers }) {
   const pal = palette(d)
   const g = (a, b) => `linear-gradient(90deg, ${a}, ${b})`
@@ -66,7 +80,7 @@ export function PowerLegend({ d, muted, text, current, managers }) {
   )
 }
 
-export default function PowerScoreChart({ variant, rows, selected, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+export default function PowerScoreChart({ variant, rows, selected, outcome, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
   const drill = useDrill()
   const [hover, setHover] = useState(null)
   if (!rows?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
@@ -74,7 +88,7 @@ export default function PowerScoreChart({ variant, rows, selected, colorOf, d, e
   // Manager filter: teams outside it stay as faded dots without hover or labels,
   // so a selected team's all-time placement keeps its context.
   const pick = selected ? new Set(selected) : null
-  const isOn = r => !pick || pick.has(r.slug)
+  const isOn = r => (!pick || pick.has(r.slug)) && (!outcome || outcome(r))
   // Filtered to some managers: their dots take the manager's own color (the
   // filter button's) and everyone else fades to gray. All managers: score colors.
   const filtered = !!pick && rows.some(r => !pick.has(r.slug))
@@ -242,7 +256,7 @@ function TeamTip({ r, x, y, pick, text, muted, gridColor, surface }) {
 }
 
 // ── Career arcs: one small chart per manager, power score by season ──
-export function ManagerArcs({ rows, managers, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
+export function ManagerArcs({ rows, managers, outcome, colorOf, d, effectiveMobile, text, muted, gridColor, surface }) {
   const drill = useDrill()
   const [hover, setHover] = useState(null)
   if (!rows?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
@@ -292,8 +306,9 @@ export function ManagerArcs({ rows, managers, colorOf, d, effectiveMobile, text,
               {p.list.map(r => {
                 const big = r.champ || r.current
                 const show = e => setHover({ r, x: e.clientX, y: e.clientY })
+                // outside the season outcome filter: faded
                 return (
-                  <g key={r.id}>
+                  <g key={r.id} opacity={outcome && !outcome(r) ? 0.2 : 1}>
                     <circle cx={X(r.year)} cy={Y(r.score)} r={big ? 4.5 : 3.5} fill={colorOf(p.slug)} stroke={r.champ ? pal.champ : r.current ? text : surface} strokeWidth={big ? 2 : 1.5} />
                     <circle cx={X(r.year)} cy={Y(r.score)} r={10} fill="transparent" style={{ cursor: 'pointer' }}
                       onMouseEnter={show} onMouseMove={show} onClick={() => drill.open({ type: 'team', id: r.id })} onMouseLeave={() => setHover(null)} />

@@ -20,7 +20,7 @@ import { loadLineupWeekly } from '../../lib/lineupWeekly'
 import { BenchPoints, StartSit, ProjectionLuck, Nemesis, PlayoffMoments, BoomBust, MostOutOf, PickupHits, Streaming } from '../../components/LineupWeeklyCharts'
 import { teamSources, DraftedVsAdded, RosterBuild } from '../../components/LineupCharts'
 import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
-import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart } from '../../components/PowerScoreCharts'
+import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart, OUTCOMES } from '../../components/PowerScoreCharts'
 
 const MANAGER_COLORS = [
   '#4285F4', '#34A853', '#FBBC04', '#EA4335', '#46BDC6',
@@ -80,6 +80,7 @@ export default function GraphsPage() {
   const [selectedManagers, setSelectedManagers] = useState([])
   // separate manager filter for the three all-time power score charts
   const [powerManagers, setPowerManagers] = useState([])
+  const [powerOutcome, setPowerOutcome] = useState('all')
   const [tab, setTabState] = useState('power')
   const playerFilter = usePlayerFilters()
   const [shareSort, setShareSort] = useState('share')
@@ -318,6 +319,7 @@ export default function GraphsPage() {
   }, [teams, matchups, allYears])
 
   // Every team-season on the all-time scale, for the three all-time charts
+  const powerTest = OUTCOMES.find(([k]) => k === powerOutcome)?.[2] || null
   const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups) : []), [teams, matchups])
   const currentYear = allYears.length ? Math.max(...allYears) : ''
   const mgrOf = useMemo(() => draftManagerMap(allManagers), [allManagers])
@@ -535,6 +537,25 @@ export default function GraphsPage() {
               ? 'Showing every manager.'
               : `Showing ${powerManagers.length} of ${allManagers.length} managers in their own colors. Everyone else stays as faded gray dots, so all-time ranks keep their context.`}
           </p>
+          <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, margin: '16px 0 8px' }}>
+            Season outcome
+          </p>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+            {OUTCOMES.map(([key, label]) => {
+              const active = powerOutcome === key
+              return (
+                <button key={key} onClick={() => setPowerOutcome(key)} style={{
+                  padding: '4px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
+                  background: active ? text : 'none', border: `1px solid ${active ? text : border}`, color: active ? bg : muted,
+                }}>{label}</button>
+              )
+            })}
+          </div>
+          {powerOutcome !== 'all' && powerTest && (
+            <p style={{ fontSize: '11px', color: muted }}>
+              {allTimePower.filter(r => powerTest(r) && powerManagers.includes(r.slug)).length} team-seasons match. The rest fade out; the season still being played only shows under All seasons.
+            </p>
+          )}
         </div>
         {[
           ['season', 'All-Time Power Score · Season by Season', 'Every team-season on one all-time scale (50 = average team-season, 15 points = one standard deviation). One row per season. Hover a dot for its inputs.'],
@@ -543,13 +564,13 @@ export default function GraphsPage() {
         ].map(([variant, title, subtitle]) => (
           <ChartCard t={cardTheme} key={variant} title={title} subtitle={subtitle}>
             <PowerLegend d={d} muted={muted} text={text} current={currentYear} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
-            <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+            <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} outcome={powerTest} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
           </ChartCard>
         ))}
 
         {/* Career arcs: one small chart per manager */}
         <ChartCard t={cardTheme} title="Manager Career Arcs" subtitle="Each manager's power score by season, best career average first. Gray lines are everyone else; dashed line is the all-time average (50). Gold ring = champion. Hover a dot for its inputs.">
-          <ManagerArcs rows={allTimePower} managers={allManagers.filter(([s]) => powerManagers.includes(s))} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+          <ManagerArcs rows={allTimePower} managers={allManagers.filter(([s]) => powerManagers.includes(s))} outcome={powerTest} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
         </ChartCard>
 
         </>}
