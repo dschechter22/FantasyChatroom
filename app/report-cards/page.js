@@ -26,7 +26,7 @@ export default function ReportCardsPage() {
         fetchAll(() => supabase.from('roster_moves')
           .select('id, week, move_type, detected_at, txn_key, source, bid, player_id, from_team_id, to_team_id, player:player_id(name, position)')
           .eq('season_id', season.id)),
-        fetchAll(() => supabase.from('roster_entries').select('id, player_id, stats').in('team_id', ids)),
+        fetchAll(() => supabase.from('roster_entries').select('id, player_id, stats, player:player_id(name, position)').in('team_id', ids)),
       ])
       if (mErr) { setError('Could not load roster moves.'); return }
       setRaw({ teams: teams || [], moves: moves || [], entries: entries || [] })
@@ -35,6 +35,12 @@ export default function ReportCardsPage() {
 
   const graded = useMemo(() => (raw ? gradeMoves(raw) : null), [raw])
   const cardTable = useSortableTable(graded?.cards || [], { defaultKey: 'net' })
+  const [pickSort, setPickSort] = useState('total')
+  // PPG needs a few starts to mean anything
+  const pickList = useMemo(() => {
+    const all = graded?.pickups || []
+    return (pickSort === 'ppg' ? all.filter(p => p.starts >= 3).sort((a, b) => b.ppw - a.ppw) : all).slice(0, 15)
+  }, [graded, pickSort])
 
   if (!mounted) return null
 
@@ -57,8 +63,10 @@ export default function ReportCardsPage() {
         <p style={{ color: muted, fontSize: '13px', marginBottom: '40px', maxWidth: '760px', lineHeight: 1.7 }}>
           Every {SEASON_YEAR} move graded by what happened next. A pickup earns the points the player scored in its new team&rsquo;s
           starting lineup until he left (bench points don&rsquo;t count). A trade compares what each side started from the players it
-          got. A drop is charged with what the player went on to start for someone else. Net = pickups + trade margin − drop regret;
-          grades are on the league curve.
+          got. A drop only costs you if the player would have started for you, judged on PPG so one big week doesn&rsquo;t count:
+          his PPG after the drop against the PPG of the starter he&rsquo;d have replaced (your worst starter at his position, or FLEX
+          for RB/WR/TE), times his games. Dropping a backup you&rsquo;d never have started costs nothing.
+          Net = pickups + trade margin − drop regret; grades are on the league curve.
         </p>
 
         {error && <p style={{ color: muted }}>{error}</p>}
@@ -76,6 +84,7 @@ export default function ReportCardsPage() {
                       <th style={hStyle()} {...cardTable.thSort('manager', 'Manager')} />
                       <th style={hStyle('right')} {...cardTable.thSort('net', 'Net Pts')} />
                       <th style={hStyle('right')} {...cardTable.thSort('pickupPts', 'Pickup Pts')} />
+                      <th style={hStyle('right')} {...cardTable.thSort('pickupPpg', 'Pickup PPG')} />
                       <th style={hStyle('right')} {...cardTable.thSort('tradeNet', 'Trade +/−')} />
                       <th style={hStyle('right')} {...cardTable.thSort('regret', 'Drop Regret')} />
                       <th style={hStyle('right')} {...cardTable.thSort('adds', 'Adds')} />
@@ -92,13 +101,14 @@ export default function ReportCardsPage() {
                         <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{c.manager}</td>
                         <td style={{ ...cStyle('right'), fontWeight: 600, color: c.net >= 0 ? green : red }}>{signed(c.net)}</td>
                         <td style={cStyle('right')}>{f1(c.pickupPts)}</td>
+                        <td style={cStyle('right')}>{c.pickupPpg != null ? f1(c.pickupPpg) : '—'}</td>
                         <td style={{ ...cStyle('right'), color: c.tradeNet > 0 ? green : c.tradeNet < 0 ? red : muted }}>{c.trades ? signed(c.tradeNet) : '—'}</td>
                         <td style={{ ...cStyle('right'), color: c.regret > 0 ? red : muted }}>{c.regret ? f1(c.regret) : '—'}</td>
                         <td style={cStyle('right')}>{c.adds}</td>
                         <td style={cStyle('right')}>${c.faab}</td>
                         <td style={cStyle('right')}>{c.ptsPerDollar != null ? f1(c.ptsPerDollar) : '—'}</td>
                         {!effectiveMobile && <td style={{ ...cStyle(), fontSize: '12px' }}>{c.best ? `${c.best.player} (${f1(c.best.pts)})` : '—'}</td>}
-                        {!effectiveMobile && <td style={{ ...cStyle(), fontSize: '12px', color: muted }}>{c.worstDrop?.regret ? `${c.worstDrop.player} (${f1(c.worstDrop.regret)} for ${c.worstDrop.toManager})` : '—'}</td>}
+                        {!effectiveMobile && <td style={{ ...cStyle(), fontSize: '12px', color: muted }}>{c.worstDrop?.regret ? `${c.worstDrop.player} (−${f1(c.worstDrop.regret)})` : '—'}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -109,16 +119,23 @@ export default function ReportCardsPage() {
 
             <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '1fr 1fr', gap: '40px', marginBottom: '56px' }}>
               <div>
-                <Label>Best Pickups</Label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+                  <Label>Best Pickups</Label>
+                  <div style={{ display: 'flex', gap: '4px', marginBottom: '16px' }}>
+                    {[['total', 'Total'], ['ppg', 'PPG']].map(([k, l]) => (
+                      <button key={k} onClick={() => setPickSort(k)} style={{ padding: '3px 10px', fontSize: '10px', cursor: 'pointer', background: pickSort === k ? text : 'none', color: pickSort === k ? bg : muted, border: `1px solid ${pickSort === k ? text : border}`, fontFamily: "'Inter', sans-serif" }}>{l}</button>
+                    ))}
+                  </div>
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', background: border }}>
-                  {graded.pickups.slice(0, 15).map((p, i) => (
+                  {pickList.map((p, i) => (
                     <div key={p.id} style={{ background: cardBg, padding: '10px 14px', display: 'flex', gap: '12px', alignItems: 'center' }}>
                       <span style={{ fontSize: '12px', color: muted, minWidth: '20px' }}>{i + 1}</span>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{p.player} <span style={{ fontSize: '11px', color: muted, fontFamily: "'Inter', sans-serif" }}>{p.pos}</span></div>
-                        <div style={{ fontSize: '11px', color: muted }}>{p.manager} · Wk {p.week} · {p.source || 'Add'}{p.bid ? ` $${p.bid}` : ''} · {p.starts} starts</div>
+                        <div style={{ fontSize: '11px', color: muted }}>{p.manager} · Wk {p.week} · {p.source || 'Add'}{p.bid ? ` $${p.bid}` : ''} · {p.starts} starts · {f1(p.ppw)} PPG</div>
                       </div>
-                      <span style={{ fontWeight: 600, color: green }}>{f1(p.pts)}</span>
+                      <span style={{ fontWeight: 600, color: green }}>{pickSort === 'ppg' ? f1(p.ppw) : f1(p.pts)}</span>
                     </div>
                   ))}
                 </div>
@@ -131,12 +148,15 @@ export default function ReportCardsPage() {
                       <span style={{ fontSize: '12px', color: muted, minWidth: '20px' }}>{i + 1}</span>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{x.player} <span style={{ fontSize: '11px', color: muted, fontFamily: "'Inter', sans-serif" }}>{x.pos}</span></div>
-                        <div style={{ fontSize: '11px', color: muted }}>Dropped by {x.manager} · Wk {x.week}{x.toManager ? ` · then started ${x.starts}× for ${x.toManager}` : ''}</div>
+                        <div style={{ fontSize: '11px', color: muted }}>Dropped by {x.manager} · Wk {x.week}{x.toManager ? ` · now ${x.toManager}'s` : ''}</div>
+                        <div style={{ fontSize: '11px', color: muted, marginTop: '2px' }}>
+                          {f1(x.hisPpg)} PPG vs {f1(x.basePpg)} from {x.over ? `${x.over}'s slot` : 'the starter he’d replace'} over {x.games} games
+                        </div>
                       </div>
                       <span style={{ fontWeight: 600, color: red }}>{f1(x.regret)}</span>
                     </div>
                   ))}
-                  {!graded.drops.some(x => x.regret > 0) && <div style={{ background: cardBg, padding: '14px', color: muted, fontSize: '13px' }}>No dropped player has started elsewhere yet.</div>}
+                  {!graded.drops.some(x => x.regret > 0) && <div style={{ background: cardBg, padding: '14px', color: muted, fontSize: '13px' }}>No dropped player has out-averaged the starter he&rsquo;d have replaced yet.</div>}
                 </div>
               </div>
             </div>
