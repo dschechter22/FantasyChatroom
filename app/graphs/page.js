@@ -9,6 +9,9 @@ import Nav, { SYNC_EVENT } from '../../components/Nav'
 import { DrillProvider, DrillDot } from '../../components/DrillDown'
 import { centeredTooltip } from '../../components/ChartTip'
 import { useLayout } from '../../hooks/useLayout'
+import { buildRatings } from '../../lib/predictions'
+import { liveOutcomes } from '../../lib/playoffs'
+import { REG_SEASON_WEEKS } from '../../lib/schedule'
 import { buildPowerIndex } from '../../lib/powerScore'
 import PlayerShare, { playerSeasons } from '../../components/PlayerShare'
 import PlayerPaths, { playerPaths, PATH_SORTS } from '../../components/PlayerPaths'
@@ -124,7 +127,7 @@ export default function GraphsPage() {
       const picks = (draftPicksData || []).map(p => ({ ...p, season: parseInt(p.season), round: parseInt(p.round), pick_in_round: parseInt(p.pick_in_round), overall_pick: p.overall_pick != null ? parseInt(p.overall_pick) : null }))
       setAllDraftPicks(picks)
       setDraftPicks(picks.filter(p => p.round === 1))
-      supabase.from('matchups').select('week, home_score, away_score, is_playoff, home_team:home_team_id(id), away_team:away_team_id(id)').eq('league_id', LEAGUE_ID).eq('is_playoff', true).limit(1000)
+      supabase.from('matchups').select('week, home_score, away_score, is_playoff, is_consolation, is_mol_bowl, season:season_id(year), home_team:home_team_id(id), away_team:away_team_id(id)').eq('league_id', LEAGUE_ID).eq('is_playoff', true).limit(1000)
         .then(({ data }) => setPlayoffMatchups(data || []))
 
       const teams = teamsData || []
@@ -320,7 +323,20 @@ export default function GraphsPage() {
 
   // Every team-season on the all-time scale, for the three all-time charts
   const powerTest = OUTCOMES.find(([k]) => k === powerOutcome)?.[2] || null
-  const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups) : []), [teams, matchups])
+  // where the season in progress stands, so the outcome filter can include it
+  const liveOutcome = useMemo(() => {
+    if (!teams.length || !matchups.length) return {}
+    const year = Math.max(...teams.map(t => t.season?.year || 0))
+    const cur = teams.filter(t => t.season?.year === year && t.final_standing == null)
+    if (!cur.length) return {}
+    const reg = matchups.filter(m => m.season?.year === year)
+    const { rows } = buildRatings({ teams: cur, matchups: reg, throughWeek: REG_SEASON_WEEKS })
+    return liveOutcomes({
+      teams: cur, regMatchups: reg, year, regWeeks: REG_SEASON_WEEKS, ratingsRows: rows,
+      poGames: playoffMatchups.filter(m => m.season?.year === year),
+    })
+  }, [teams, matchups, playoffMatchups])
+  const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups, liveOutcome) : []), [teams, matchups, liveOutcome])
   const currentYear = allYears.length ? Math.max(...allYears) : ''
   const mgrOf = useMemo(() => draftManagerMap(allManagers), [allManagers])
   const draftYears = useMemo(() => [...new Set(allDraftPicks.map(p => p.season))].sort((a, b) => a - b), [allDraftPicks])
@@ -553,7 +569,7 @@ export default function GraphsPage() {
           </div>
           {powerOutcome !== 'all' && powerTest && (
             <p style={{ fontSize: '11px', color: muted }}>
-              {allTimePower.filter(r => powerTest(r) && powerManagers.includes(r.slug)).length} team-seasons match. The rest fade out; the season still being played only shows under All seasons.
+              {allTimePower.filter(r => powerTest(r) && powerManagers.includes(r.slug)).length} team-seasons match; the rest fade out. {currentYear} teams count once that outcome is settled.
             </p>
           )}
         </div>

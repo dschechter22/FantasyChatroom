@@ -7,7 +7,9 @@ import { buildPowerIndex } from '../lib/powerScore'
 import { useDrill } from './DrillDown'
 
 // One row per team-season with everything the charts and tooltip show.
-export function powerRows(teams, matchups) {
+// `live`: liveOutcomes() for the season in progress, so it can be filtered by
+// how far each team has gotten so far.
+export function powerRows(teams, matchups, live = {}) {
   const { details } = buildPowerIndex(matchups, teams)
   const byId = Object.fromEntries(teams.map(t => [t.id, t]))
   const years = teams.map(t => t.season?.year).filter(Boolean)
@@ -19,7 +21,7 @@ export function powerRows(teams, matchups) {
     return {
       id, name: t.manager?.name || t.team_name || '?', slug: t.manager?.slug, year: t.season.year,
       w: t.wins, l: t.losses, result: t.playoff_result || (inProgress ? 'In progress' : ''),
-      inProgress, made: !!t.made_playoffs, place: t.final_standing ?? null,
+      inProgress, made: !!t.made_playoffs, place: t.final_standing ?? null, live: inProgress ? live[id] || null : null,
       current: t.season.year === currentYear, champ: t.playoff_result === 'Champion',
       score: x.score, rank: x.rank, of: x.of, games: x.games,
       ppg: x.ppg, lgPpg: x.leaguePpg, ppgVs: x.ppgVsLeague * 100,
@@ -46,18 +48,18 @@ const scoreColor = (score, pal) => {
 const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`
 const LO = 10, HI = 95
 
-// Season outcome filter. A season still being played has no outcome yet, so
-// it only shows under "All seasons".
+// Season outcome filter. The season in progress matches once that outcome is
+// settled (seeds after the regular season, then bracket results as they come).
 const DEEP = ['Champion', 'Runner Up', 'Third Place']
 export const OUTCOMES = [
-  ['all', 'All seasons', null],
-  ['playoffs', 'Made playoffs', r => r.made || DEEP.includes(r.result)],
-  ['missed', 'Missed playoffs', r => !r.made && !DEEP.includes(r.result)],
-  ['semis', 'Semifinals', r => DEEP.includes(r.result) || (r.made && r.place != null && r.place <= 4)],
-  ['finals', 'Finals', r => r.result === 'Champion' || r.result === 'Runner Up'],
-  ['champ', 'Champion', r => r.result === 'Champion'],
-  ['mol', 'Mol Bowl', r => /mol bowl|sacko/i.test(r.result || '')],
-].map(([key, label, test]) => [key, label, test && (r => !r.inProgress && test(r))])
+  ['all', 'All seasons', null, null],
+  ['playoffs', 'Made playoffs', r => r.made || DEEP.includes(r.result), 'made'],
+  ['missed', 'Missed playoffs', r => !r.made && !DEEP.includes(r.result), 'missed'],
+  ['semis', 'Semifinals', r => DEEP.includes(r.result) || (r.made && r.place != null && r.place <= 4), 'semis'],
+  ['finals', 'Finals', r => r.result === 'Champion' || r.result === 'Runner Up', 'finals'],
+  ['champ', 'Champion', r => r.result === 'Champion', 'champ'],
+  ['mol', 'Mol Bowl', r => /mol bowl|sacko/i.test(r.result || ''), 'mol'],
+].map(([key, label, test, liveKey]) => [key, label, test && (r => (r.inProgress ? !!r.live?.[liveKey] : test(r)))])
 
 export function PowerLegend({ d, muted, text, current, managers }) {
   const pal = palette(d)

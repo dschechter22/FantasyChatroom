@@ -496,7 +496,7 @@ function NflView({ slug, team, idx, open, t }) {
   const started = p => {
     const rows = idx.lineupByPlayer[`${normName(p.player_name)}|${p.position}`] || []
     const r = rows.find(l => l.year === p.season && idx.slugByName[l.manager] === slug)
-    return r ? `${r.startedPts.toFixed(0)} (${r.starts})` : p.season >= 2019 && p.season <= 2025 ? '0' : '—'
+    return r ? `${r.startedPts.toFixed(0)} (${r.starts})` : p.season >= 2019 ? '0' : '—'
   }
   return (
     <>
@@ -511,7 +511,7 @@ function NflView({ slug, team, idx, open, t }) {
           rows={hits.map(p => [
             idx.teamBy[`${slug}|${p.season}`] ? <Link t={t} onClick={() => open({ type: 'team', id: idx.teamBy[`${slug}|${p.season}`].id })}>{p.season}</Link> : p.season,
             `${p.round}.${String(p.pick_in_round).padStart(2, '0')}`, <Link t={t} onClick={() => open({ type: 'player', name: p.player_name, pos: p.position })}>{p.player_name}</Link>, p.position, started(p)])} />
-        <p style={{ fontSize: 11, color: t.muted, marginTop: 6 }}>Started points exist for 2019–2025 (weekly lineups).</p>
+        <p style={{ fontSize: 11, color: t.muted, marginTop: 6 }}>Started points exist from 2019 on (weekly lineups).</p>
       </Sec>
       <Sec t={t} title={`Who drafts ${team} the most (share of each manager's picks)`}>
         {cmp.map(r => (
