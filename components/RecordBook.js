@@ -1,7 +1,8 @@
 'use client'
 // Greatest Games and the Record Book (Graphs page tabs). Data: lib/records.js.
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useDrill } from './DrillDown'
+import { recordBook } from '../lib/records'
 
 const FACTORS = [
   ['scoring', 'Scoring', 'Points by both teams vs. that season’s average game'],
@@ -131,39 +132,74 @@ export function GreatestGames({ games, managers, d, text, muted, border, bg, car
   )
 }
 
-export function HallOfRecords({ sections, text, muted, border, cardBg, gold, effectiveMobile }) {
+export function HallOfRecords({ games, power, managers, text, muted, border, bg, cardBg, gold, effectiveMobile }) {
   const drill = useDrill()
-  if (!sections?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
+  const [year, setYear] = useState('all')
+  const [mgr, setMgr] = useState('all')
+  const [open, setOpen] = useState(() => new Set())
+  const sections = useMemo(() => (games?.length
+    ? recordBook({ games, power, year: year === 'all' ? null : Number(year), mgr: mgr === 'all' ? null : mgr }) : []), [games, power, year, mgr])
+  if (!games?.length) return <p style={{ color: muted, fontSize: '12px' }}>Loading…</p>
+  const years = [...new Set(games.map(g => g.year))].sort((a, b) => b - a)
+  const toggle = id => setOpen(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const label = { fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, margin: '0 0 6px' }
   return (
     <div>
+      <div style={{ marginBottom: 14 }}>
+        <p style={label}>Season · manager</p>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <select value={year} onChange={e => setYear(e.target.value)} style={sel(text, border)}>
+            <option value="all" style={opt}>All seasons</option>
+            {years.map(y => <option key={y} value={y} style={opt}>{y}</option>)}
+          </select>
+          <select value={mgr} onChange={e => setMgr(e.target.value)} style={sel(text, border)}>
+            <option value="all" style={opt}>All managers</option>
+            {managers.map(([sl, name]) => <option key={sl} value={name} style={opt}>{name}</option>)}
+          </select>
+          {(year !== 'all' || mgr !== 'all') && (
+            <button onClick={() => { setYear('all'); setMgr('all') }} style={{ ...sel(muted, border), cursor: 'pointer', border: 'none', textDecoration: 'underline' }}>Clear</button>
+          )}
+        </div>
+      </div>
       <p style={{ fontSize: 11, color: muted, marginBottom: 18, lineHeight: 1.6 }}>
-        Top 5 in every category. Player records start in 2019, when weekly lineups begin; team records go back to the first season.
+        Top 5 in every category; click a category&apos;s title for its top 20. With a manager picked, team and player records are that manager&apos;s own
+        and head-to-head records are games that manager played in. Player records start in 2019, when weekly lineups begin; team records go back to the first season.
         Consolation games are left out because lineups there are often abandoned (the Mol Bowl counts). Click any row for the details.
       </p>
       {sections.map(s => (
         <div key={s.section} style={{ marginBottom: 34 }}>
           <p style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? 22 : 26, marginBottom: 2 }}>{s.section}</p>
           {s.note && <p style={{ fontSize: 11, color: muted, marginBottom: 12 }}>{s.note}</p>}
-          <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
-            {s.cats.map(c => (
-              <div key={c.id} style={{ background: cardBg, border: `1px solid ${border}`, padding: '12px 14px' }}>
-                <p style={{ fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', color: muted, marginBottom: c.note ? 0 : 8 }}>{c.title}</p>
-                {c.note && <p style={{ fontSize: 10, color: muted, marginBottom: 8, opacity: 0.8 }}>{c.note}</p>}
-                {c.rows.length ? c.rows.map((r, i) => (
-                  <div key={i} onClick={() => r.drill && drill.open(r.drill)} style={{
-                    display: 'grid', gridTemplateColumns: '14px 62px minmax(0, 1fr)', gap: 8, alignItems: 'baseline',
-                    padding: '5px 0', borderTop: i ? `1px solid ${border}` : 'none', cursor: r.drill ? 'pointer' : 'default',
+          <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: 14, alignItems: 'start' }}>
+            {s.cats.map(c => {
+              const big = open.has(c.id)
+              const rows = c.rows.slice(0, big ? 20 : 5)
+              return (
+                <div key={c.id} style={{ background: cardBg, border: `1px solid ${big ? gold : border}`, padding: '12px 14px' }}>
+                  <button onClick={() => toggle(c.id)} title={big ? 'Show top 5' : 'Show top 20'} style={{
+                    display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, background: 'none', border: 'none', padding: 0,
+                    cursor: c.rows.length > 5 ? 'pointer' : 'default', fontFamily: "'Inter', sans-serif", textAlign: 'left', marginBottom: c.note ? 0 : 8,
                   }}>
-                    <span style={{ fontSize: 11, color: muted }}>{i + 1}</span>
-                    <span style={{ fontSize: i ? 13 : 15, fontWeight: 700, color: i ? text : gold, fontVariantNumeric: 'tabular-nums' }}>{r.value}</span>
-                    <span style={{ minWidth: 0 }}>
-                      <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.main}</span>
-                      <span style={{ display: 'block', fontSize: 10, color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.sub}</span>
-                    </span>
-                  </div>
-                )) : <p style={{ fontSize: 11, color: muted }}>No data yet.</p>}
-              </div>
-            ))}
+                    <span style={{ fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', color: muted }}>{c.title}</span>
+                    {c.rows.length > 5 && <span style={{ fontSize: 10, color: gold, whiteSpace: 'nowrap' }}>{big ? 'Top 5 ▴' : `Top ${Math.min(20, c.rows.length)} ▾`}</span>}
+                  </button>
+                  {c.note && <p style={{ fontSize: 10, color: muted, marginBottom: 8, opacity: 0.8 }}>{c.note}</p>}
+                  {rows.length ? rows.map((r, i) => (
+                    <div key={i} onClick={() => r.drill && drill.open(r.drill)} style={{
+                      display: 'grid', gridTemplateColumns: '18px 62px minmax(0, 1fr)', gap: 8, alignItems: 'baseline',
+                      padding: '5px 0', borderTop: i ? `1px solid ${border}` : 'none', cursor: r.drill ? 'pointer' : 'default',
+                    }}>
+                      <span style={{ fontSize: 11, color: muted }}>{i + 1}</span>
+                      <span style={{ fontSize: i ? 13 : 15, fontWeight: 700, color: i ? text : gold, fontVariantNumeric: 'tabular-nums' }}>{r.value}</span>
+                      <span style={{ minWidth: 0 }}>
+                        <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.main}</span>
+                        <span style={{ display: 'block', fontSize: 10, color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.sub}</span>
+                      </span>
+                    </div>
+                  )) : <p style={{ fontSize: 11, color: muted }}>None for this filter.</p>}
+                </div>
+              )
+            })}
           </div>
         </div>
       ))}

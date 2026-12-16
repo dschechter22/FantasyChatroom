@@ -24,7 +24,7 @@ import { BenchPoints, StartSit, ProjectionLuck, Nemesis, PlayoffMoments, BoomBus
 import { teamSources, DraftedVsAdded, RosterBuild } from '../../components/LineupCharts'
 import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
 import { GreatestGames, HallOfRecords } from '../../components/RecordBook'
-import { buildGameList, scoreGames, recordBook } from '../../lib/records'
+import { buildGameList, scoreGames } from '../../lib/records'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart, OUTCOMES } from '../../components/PowerScoreCharts'
 import { PositionBattles, TradeNetwork, EveryScore, SeasonChaos } from '../../components/InsightCharts'
 
@@ -360,7 +360,6 @@ export default function GraphsPage() {
   const gameList = useMemo(() => (teams.length && matchups.length && lineupWeekly
     ? buildGameList({ lw: lineupWeekly, teams, matchups: [...matchups, ...playoffMatchups] }) : []), [teams, matchups, playoffMatchups, lineupWeekly])
   const greatest = useMemo(() => (gameList.length ? scoreGames(gameList) : []), [gameList])
-  const records = useMemo(() => (gameList.length ? recordBook({ games: gameList, power: allTimePower }) : []), [gameList, allTimePower])
 
   // Weekly-lineup charts: managers there are site names; filters use slugs
   const slugOfName = useMemo(() => Object.fromEntries(allManagers.map(([s, n]) => [n, s])), [allManagers])
@@ -653,7 +652,7 @@ export default function GraphsPage() {
         )}
 
         {tab === 'records' && (
-          <HallOfRecords sections={records} text={text} muted={muted} border={border} cardBg={cardBg} gold={gold} effectiveMobile={effectiveMobile} />
+          <HallOfRecords games={gameList} power={allTimePower} managers={allManagers} text={text} muted={muted} border={border} bg={bg} cardBg={cardBg} gold={gold} effectiveMobile={effectiveMobile} />
         )}
 
         {tab === 'managers' && <>

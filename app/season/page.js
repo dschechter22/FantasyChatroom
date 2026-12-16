@@ -5,6 +5,7 @@ import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
 import RosterDrawer from '../../components/RosterDrawer'
+import GameScoreboard from '../../components/GameScoreboard'
 import { usePowerIndex } from '../../hooks/usePowerIndex'
 
 export default function SeasonPage() {
@@ -18,6 +19,8 @@ export default function SeasonPage() {
   const [managers, setManagers] = useState([])
   const [selectedTeam, setSelectedTeam] = useState(null)
   const [rosterTeam, setRosterTeam] = useState(null)
+  // matchup open in the box-score pop-up
+  const [boxGame, setBoxGame] = useState(null)
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
@@ -53,6 +56,10 @@ export default function SeasonPage() {
 
   const getManagerName = (managerId) => managers.find(m => m.id === managerId)?.name || '—'
   const getTeamByManagerId = (managerId) => teams.find(t => t.manager?.id === managerId)
+  const ROUND_LABELS = ['Round 1', 'Semifinals', 'Championship']
+  const gameLabel = m => (m.is_mol_bowl ? 'Mol Bowl' : m.is_playoff && !m.is_consolation
+    ? `${ROUND_LABELS[playoffWeeks.indexOf(m.week)] || 'Playoffs'} · week ${m.week}`
+    : m.is_consolation ? `Consolation · week ${m.week}` : `Week ${m.week}`)
 
   const regMatchups = matchups.filter(m => !m.is_playoff)
   const playoffMatchups = matchups.filter(m => m.is_playoff && !m.is_mol_bowl && !m.is_consolation)
@@ -233,7 +240,7 @@ export default function SeasonPage() {
       </div>
     )
     return (
-      <div style={{ border: `1px solid ${border}`, background: cardBg, marginBottom: '10px' }}>
+      <div onClick={() => setBoxGame(game)} title="Click for both lineups" style={{ border: `1px solid ${border}`, background: cardBg, marginBottom: '10px', cursor: 'pointer' }}>
         <Line name={getManagerName(game.away_team?.manager_id)} teamName={awayTeam?.team_name} seed={awaySeed} score={game.away_score} won={awayWon} />
         <div style={{ height: '1px', background: border }} />
         <Line name={getManagerName(game.home_team?.manager_id)} teamName={homeTeam?.team_name} seed={homeSeed} score={game.home_score} won={homeWon} />
@@ -353,7 +360,7 @@ export default function SeasonPage() {
     const awayWon = m.away_score > m.home_score
     const isHighlighted = selectedTeam && (m.home_team?.id === selectedTeam || m.away_team?.id === selectedTeam)
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', padding: effectiveMobile ? '10px' : '14px', borderBottom: `1px solid ${border}`, background: isHighlighted ? highlight : i % 2 === 0 ? 'transparent' : rowAlt }}>
+      <div onClick={() => setBoxGame(m)} title="Click for both lineups" style={{ cursor: 'pointer', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', padding: effectiveMobile ? '10px' : '14px', borderBottom: `1px solid ${border}`, background: isHighlighted ? highlight : i % 2 === 0 ? 'transparent' : rowAlt }}>
         <div>
           <div style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? '12px' : '14px', color: awayWon ? muted : text }}>{getManagerName(m.away_team?.manager_id)}</div>
           {!effectiveMobile && <div style={{ fontSize: '11px', color: muted }}>{m.away_team?.team_name}</div>}
@@ -552,6 +559,15 @@ export default function SeasonPage() {
 
       {/* Roster Drawer */}
       {rosterTeam && <RosterDrawer team={rosterTeam} onClose={() => setRosterTeam(null)} />}
+
+      {/* Box score: both lineups with every player's points */}
+      {boxGame && (
+        <GameScoreboard
+          year={selectedYear} week={boxGame.week} label={gameLabel(boxGame)} onClose={() => setBoxGame(null)}
+          away={{ name: getManagerName(boxGame.away_team?.manager_id), team: boxGame.away_team?.team_name, score: boxGame.away_score }}
+          home={{ name: getManagerName(boxGame.home_team?.manager_id), team: boxGame.home_team?.team_name, score: boxGame.home_score }}
+        />
+      )}
     </div>
   )
 }
