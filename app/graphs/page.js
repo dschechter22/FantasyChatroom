@@ -23,6 +23,8 @@ import { loadLineupWeekly } from '../../lib/lineupWeekly'
 import { BenchPoints, StartSit, ProjectionLuck, Nemesis, PlayoffMoments, BoomBust, MostOutOf, PickupHits, Streaming } from '../../components/LineupWeeklyCharts'
 import { teamSources, DraftedVsAdded, RosterBuild } from '../../components/LineupCharts'
 import { NflTeamGrid, DraftCrushes, draftManagerMap, CRUSH_SORTS } from '../../components/DraftCharts'
+import { GreatestGames, HallOfRecords } from '../../components/RecordBook'
+import { buildGameList, scoreGames, recordBook } from '../../lib/records'
 import PowerScoreChart, { powerRows, PowerLegend, ManagerArcs, DraftSlotChart, OUTCOMES } from '../../components/PowerScoreCharts'
 import { PositionBattles, TradeNetwork, EveryScore, SeasonChaos } from '../../components/InsightCharts'
 
@@ -57,6 +59,8 @@ function ChartCard({ t, title, subtitle, children, filters }) {
 
 const TABS = [
   ['power', 'Power Score'],
+  ['games', 'Greatest Games'],
+  ['records', 'Record Book'],
   ['managers', 'Managers'],
   ['players', 'Players'],
   ['playoffs', 'Standings & Playoffs'],
@@ -85,6 +89,9 @@ export default function GraphsPage() {
   // separate manager filter for the three all-time power score charts
   const [powerManagers, setPowerManagers] = useState([])
   const [powerOutcome, setPowerOutcome] = useState('all')
+  // team-seasons highlighted (ringed and named) on the power score charts
+  const [powerMarks, setPowerMarks] = useState([])
+  const [markYear, setMarkYear] = useState(null)
   const [tab, setTabState] = useState('power')
   const playerFilter = usePlayerFilters()
   const [shareSort, setShareSort] = useState('share')
@@ -99,8 +106,14 @@ export default function GraphsPage() {
 
   useEffect(() => {
     setMounted(true)
-    const h = window.location.hash.slice(1)
-    if (TABS.some(([k]) => k === h)) setTabState(h)
+    const fromHash = () => {
+      const h = window.location.hash.slice(1)
+      if (TABS.some(([k]) => k === h)) setTabState(h)
+    }
+    fromHash()
+    // nav links into a tab (/graphs#records) while already on the page
+    window.addEventListener('hashchange', fromHash)
+    return () => window.removeEventListener('hashchange', fromHash)
   }, [])
   const setTab = k => {
     setTabState(k)
@@ -128,7 +141,7 @@ export default function GraphsPage() {
       const picks = (draftPicksData || []).map(p => ({ ...p, season: parseInt(p.season), round: parseInt(p.round), pick_in_round: parseInt(p.pick_in_round), overall_pick: p.overall_pick != null ? parseInt(p.overall_pick) : null }))
       setAllDraftPicks(picks)
       setDraftPicks(picks.filter(p => p.round === 1))
-      supabase.from('matchups').select('week, home_score, away_score, is_playoff, is_consolation, is_mol_bowl, season:season_id(year), home_team:home_team_id(id), away_team:away_team_id(id)').eq('league_id', LEAGUE_ID).eq('is_playoff', true).limit(1000)
+      supabase.from('matchups').select('id, week, home_score, away_score, is_playoff, is_consolation, is_mol_bowl, season:season_id(year), home_team:home_team_id(id), away_team:away_team_id(id)').eq('league_id', LEAGUE_ID).eq('is_playoff', true).limit(1000)
         .then(({ data }) => setPlayoffMatchups(data || []))
 
       const teams = teamsData || []
@@ -337,12 +350,17 @@ export default function GraphsPage() {
       poGames: playoffMatchups.filter(m => m.season?.year === year),
     })
   }, [teams, matchups, playoffMatchups])
-  const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups, liveOutcome) : []), [teams, matchups, liveOutcome])
+  const allTimePower = useMemo(() => (teams.length && matchups.length ? powerRows(teams, matchups, liveOutcome, playoffMatchups) : []), [teams, matchups, liveOutcome, playoffMatchups])
   const currentYear = allYears.length ? Math.max(...allYears) : ''
   const mgrOf = useMemo(() => draftManagerMap(allManagers), [allManagers])
   const draftYears = useMemo(() => [...new Set(allDraftPicks.map(p => p.season))].sort((a, b) => a - b), [allDraftPicks])
   const sources = useMemo(() => (lineup.length && allTimePower.length && allDraftPicks.length ? teamSources(lineup, allTimePower, allDraftPicks, mgrOf) : []), [lineup, allTimePower, allDraftPicks, mgrOf])
   const weekly = useMemo(() => (teams.length && matchups.length ? weeklyRows(matchups, teams) : []), [teams, matchups])
+  // Greatest Games and the Record Book: every game, lineups 2019 on, database before
+  const gameList = useMemo(() => (teams.length && matchups.length && lineupWeekly
+    ? buildGameList({ lw: lineupWeekly, teams, matchups: [...matchups, ...playoffMatchups] }) : []), [teams, matchups, playoffMatchups, lineupWeekly])
+  const greatest = useMemo(() => (gameList.length ? scoreGames(gameList) : []), [gameList])
+  const records = useMemo(() => (gameList.length ? recordBook({ games: gameList, power: allTimePower }) : []), [gameList, allTimePower])
 
   // Weekly-lineup charts: managers there are site names; filters use slugs
   const slugOfName = useMemo(() => Object.fromEntries(allManagers.map(([s, n]) => [n, s])), [allManagers])
@@ -573,6 +591,42 @@ export default function GraphsPage() {
               {allTimePower.filter(r => powerTest(r) && powerManagers.includes(r.slug)).length} team-seasons match; the rest fade out. {currentYear} teams count once that outcome is settled.
             </p>
           )}
+          {(() => {
+            const yrs = [...new Set(allTimePower.map(r => r.year))].sort((a, b) => b - a)
+            const yr = markYear ?? yrs[0]
+            const byId = Object.fromEntries(allTimePower.map(r => [r.id, r]))
+            const toggle = id => setPowerMarks(m => (m.includes(id) ? m.filter(x => x !== id) : [...m, id]))
+            const chip = (on, extra) => ({
+              padding: '4px 10px', fontSize: '11px', cursor: 'pointer', fontFamily: "'Inter', sans-serif",
+              background: on ? (d ? '#38bdf8' : '#0284c7') : 'none', border: `1px solid ${on ? (d ? '#38bdf8' : '#0284c7') : border}`,
+              color: on ? (d ? '#0b1220' : '#fff') : muted, ...extra,
+            })
+            return <>
+              <p style={{ fontSize: '10px', letterSpacing: '0.25em', textTransform: 'uppercase', color: muted, margin: '16px 0 8px' }}>
+                Highlight teams
+              </p>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
+                <select value={yr ?? ''} onChange={e => setMarkYear(Number(e.target.value))} style={{
+                  padding: '4px 8px', fontSize: '11px', fontFamily: "'Inter', sans-serif", background: 'none', color: text, border: `1px solid ${border}`,
+                }}>
+                  {yrs.map(y => <option key={y} value={y} style={{ color: '#000' }}>{y}</option>)}
+                </select>
+                {allTimePower.filter(r => r.year === yr).sort((a, b) => a.name.localeCompare(b.name)).map(r => (
+                  <button key={r.id} onClick={() => toggle(r.id)} style={chip(powerMarks.includes(r.id))}>{r.name}</button>
+                ))}
+              </div>
+              {powerMarks.length > 0 && (
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '11px', color: muted }}>Highlighted:</span>
+                  {powerMarks.filter(id => byId[id]).map(id => (
+                    <button key={id} onClick={() => toggle(id)} title="Remove" style={chip(true)}>{byId[id].year} {byId[id].name} ×</button>
+                  ))}
+                  <button onClick={() => setPowerMarks([])} style={chip(false, { border: 'none', textDecoration: 'underline' })}>Clear</button>
+                </div>
+              )}
+              <p style={{ fontSize: '11px', color: muted }}>Pick a season, then any of its teams. Picked teams are ringed in blue and named on every chart below, whatever the filters.</p>
+            </>
+          })()}
         </div>
         {[
           ['season', 'All-Time Power Score · Season by Season', 'Every team-season on one all-time scale (50 = average team-season, 15 points = one standard deviation). One row per season. Hover a dot for its inputs.'],
@@ -580,17 +634,27 @@ export default function GraphsPage() {
           ['drivers', 'What Drives Power Score', 'PPG vs. league average against all-play win %. Hover a dot for its score and inputs.'],
         ].map(([variant, title, subtitle]) => (
           <ChartCard t={cardTheme} key={variant} title={title} subtitle={subtitle}>
-            <PowerLegend d={d} muted={muted} text={text} current={currentYear} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
-            <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} outcome={powerTest} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+            <PowerLegend d={d} muted={muted} text={text} current={currentYear} marked={powerMarks.length} managers={powerManagers.length < allManagers.length ? allManagers.filter(([s]) => powerManagers.includes(s)).map(([s, n]) => [n, managerColor(s)]) : null} />
+            <PowerScoreChart variant={variant} rows={allTimePower} selected={powerManagers} outcome={powerTest} marked={powerMarks} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
           </ChartCard>
         ))}
 
         {/* Career arcs: one small chart per manager */}
         <ChartCard t={cardTheme} title="Manager Career Arcs" subtitle="Each manager's power score by season, best career average first. Gray lines are everyone else; dashed line is the all-time average (50). Gold ring = champion. Hover a dot for its inputs.">
-          <ManagerArcs rows={allTimePower} managers={allManagers.filter(([s]) => powerManagers.includes(s))} outcome={powerTest} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
+          <ManagerArcs rows={allTimePower} managers={allManagers.filter(([s]) => powerManagers.includes(s))} outcome={powerTest} marked={powerMarks} colorOf={managerColor} d={d} effectiveMobile={effectiveMobile} text={text} muted={muted} gridColor={d ? 'rgba(255,255,255,0.08)' : 'rgba(13,33,82,0.1)'} surface={chartBg} />
         </ChartCard>
 
         </>}
+
+        {tab === 'games' && (
+          <ChartCard t={cardTheme} title="Greatest Games" subtitle="Every game in league history, scored on how much both teams put up, how close it was, how many starters went off, and how much it mattered to how the season ended.">
+            <GreatestGames games={greatest} managers={allManagers} d={d} text={text} muted={muted} border={border} bg={bg} cardBg={cardBg} gold={gold} effectiveMobile={effectiveMobile} />
+          </ChartCard>
+        )}
+
+        {tab === 'records' && (
+          <HallOfRecords sections={records} text={text} muted={muted} border={border} cardBg={cardBg} gold={gold} effectiveMobile={effectiveMobile} />
+        )}
 
         {tab === 'managers' && <>
         {/* Charts 4/5/6: Manager trends -- shared toggle */}

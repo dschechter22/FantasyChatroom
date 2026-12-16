@@ -7,26 +7,25 @@ const LayoutContext = createContext(null)
 // green/red/gold/blue status colors stay as in plain dark or light.
 //   dark:  deep hue backgrounds, pastel hue accent
 //   light: white page, faint hue cards, the hue itself as the accent
-const W = 'rgba(255,255,255,0.97)'
 export const HUES = {
   red: { swatch: '#dc2626',
-    dark:  { bg: '#2a1416', cardBg: '#3a1d20', rowAlt: '#321a1c', statsBg: '#220f11', highlight: '#4a2428', accent: '#f4a6a6', nav: 'rgba(36,17,19,0.96)' },
-    light: { bg: '#ffffff', cardBg: '#fbeeee', rowAlt: '#f7e4e4', statsBg: '#f3dcdc', highlight: '#fde2e2', accent: '#b91c1c', nav: W } },
+    dark:  { bg: '#360e13', cardBg: '#4d161d', rowAlt: '#421319', statsBg: '#28090d', highlight: '#691f28', accent: '#ff8f8f', nav: 'rgba(48,12,17,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#fde4e4', rowAlt: '#fbd6d6', statsBg: '#f8c7c7', highlight: '#fecaca', accent: '#dc2626', nav: 'rgba(254,236,236,0.97)' } },
   green: { swatch: '#16a34a',
-    dark:  { bg: '#11241a', cardBg: '#183324', rowAlt: '#152c20', statsBg: '#0c1c14', highlight: '#1f4030', accent: '#9fe0b8', nav: 'rgba(14,31,22,0.96)' },
-    light: { bg: '#ffffff', cardBg: '#eef7f1', rowAlt: '#e3f1e8', statsBg: '#d9ecdf', highlight: '#dcf3e4', accent: '#15803d', nav: W } },
+    dark:  { bg: '#082b18', cardBg: '#0e3f24', rowAlt: '#0b351e', statsBg: '#041f10', highlight: '#145632', accent: '#5ee89a', nav: 'rgba(7,38,21,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#dcf5e5', rowAlt: '#cbefd8', statsBg: '#bae8cb', highlight: '#bbf7d0', accent: '#119445', nav: 'rgba(230,248,237,0.97)' } },
   blue: { swatch: '#2563eb',
-    dark:  { bg: '#101d33', cardBg: '#172845', rowAlt: '#14233d', statsBg: '#0b1628', highlight: '#1f3457', accent: '#9cc0f5', nav: 'rgba(13,25,44,0.96)' },
-    light: { bg: '#ffffff', cardBg: '#eef3fb', rowAlt: '#e3ebf7', statsBg: '#d9e3f3', highlight: '#dbe7fb', accent: '#1d4ed8', nav: W } },
+    dark:  { bg: '#0a1c44', cardBg: '#112b62', rowAlt: '#0e2453', statsBg: '#061332', highlight: '#183b80', accent: '#80b2ff', nav: 'rgba(9,25,60,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#e0ebff', rowAlt: '#cfe0ff', statsBg: '#bfd5ff', highlight: '#c7dbff', accent: '#2563eb', nav: 'rgba(233,241,255,0.97)' } },
   yellow: { swatch: '#eab308',
-    dark:  { bg: '#29230e', cardBg: '#383015', rowAlt: '#312a12', statsBg: '#1f1a09', highlight: '#4a3f1b', accent: '#f5d77a', nav: 'rgba(35,30,12,0.96)' },
-    light: { bg: '#ffffff', cardBg: '#fbf6e6', rowAlt: '#f6eed4', statsBg: '#f1e7c6', highlight: '#fdf1c7', accent: '#a16207', nav: W } },
+    dark:  { bg: '#302704', cardBg: '#463907', rowAlt: '#3b3005', statsBg: '#211b02', highlight: '#5f4d0b', accent: '#ffd84a', nav: 'rgba(43,35,4,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#fff5c7', rowAlt: '#ffeeaa', statsBg: '#ffe68c', highlight: '#fde68a', accent: '#a86e00', nav: 'rgba(255,249,219,0.97)' } },
   purple: { swatch: '#9333ea',
-    dark:  { bg: '#1f1430', cardBg: '#2b1d42', rowAlt: '#26193a', statsBg: '#170e25', highlight: '#382755', accent: '#cdb0f5', nav: 'rgba(27,17,41,0.96)' },
-    light: { bg: '#ffffff', cardBg: '#f4eefb', rowAlt: '#ebe2f7', statsBg: '#e3d7f3', highlight: '#ede0fb', accent: '#7e22ce', nav: W } },
+    dark:  { bg: '#240e44', cardBg: '#34175e', rowAlt: '#2c1350', statsBg: '#180831', highlight: '#48217e', accent: '#c99bff', nav: 'rgba(32,12,61,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#f1e4ff', rowAlt: '#e7d4ff', statsBg: '#dcc3ff', highlight: '#e9d5ff', accent: '#9333ea', nav: 'rgba(245,236,255,0.97)' } },
   orange: { swatch: '#ea580c',
-    dark:  { bg: '#2b1a0e', cardBg: '#3b2414', rowAlt: '#332011', statsBg: '#21130a', highlight: '#4d2f1a', accent: '#f8b27a', nav: 'rgba(37,22,12,0.96)' },
-    light: { bg: '#ffffff', cardBg: '#fdf1e8', rowAlt: '#f9e6d8', statsBg: '#f5dcc9', highlight: '#fde3cf', accent: '#c2410c', nav: W } },
+    dark:  { bg: '#381805', cardBg: '#50240a', rowAlt: '#441e07', statsBg: '#281002', highlight: '#6d320f', accent: '#ffa25e', nav: 'rgba(50,21,4,0.96)' },
+    light: { bg: '#ffffff', cardBg: '#ffead9', rowAlt: '#ffdcc0', statsBg: '#ffcda6', highlight: '#fed7aa', accent: '#ea580c', nav: 'rgba(255,241,230,0.97)' } },
 }
 export function LayoutProvider({ children }) {
   const [theme, setThemeState] = useState('light') // 'light' | 'dark' | 'color'
