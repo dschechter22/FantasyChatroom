@@ -164,7 +164,8 @@ export function HallOfRecords({ games, power, managers, text, muted, border, bg,
       <p style={{ fontSize: 11, color: muted, marginBottom: 18, lineHeight: 1.6 }}>
         Top 5 in every category; click a category&apos;s title for its top 20. With a manager picked, team and player records are that manager&apos;s own
         and head-to-head records are games that manager played in. Player records start in 2019, when weekly lineups begin; team records go back to the first season.
-        Consolation games are left out because lineups there are often abandoned (the Mol Bowl counts). Click any row for the details.
+        Consolation games are left out because lineups there are often abandoned (the Mol Bowl counts).
+        Every score is one week: the two-week playoff rounds of 2019–20 count as two separate weeks, never their two-week total. Click any row for the details.
       </p>
       {sections.map(s => (
         <div key={s.section} style={{ marginBottom: 34 }}>

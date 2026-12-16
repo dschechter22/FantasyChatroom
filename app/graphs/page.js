@@ -542,9 +542,9 @@ export default function GraphsPage() {
 
         <div style={{ marginBottom: '48px' }}>
           <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? '36px' : 'clamp(40px, 6vw, 72px)', fontWeight: '400', letterSpacing: '-0.02em', marginBottom: '8px' }}>
-            Graphs
+            Almanac
           </h1>
-          <p style={{ color: muted, fontSize: '13px' }}>League trends across {allYears.length} seasons · click any bar, dot, cell or row for the full breakdown</p>
+          <p style={{ color: muted, fontSize: '13px' }}>League history in charts and records across {allYears.length} seasons · click any bar, dot, cell or row for the full breakdown</p>
         </div>
 
         <div style={{ display: 'flex', gap: effectiveMobile ? '2px' : '8px', flexWrap: 'wrap', borderBottom: `1px solid ${border}`, marginBottom: '36px' }}>
