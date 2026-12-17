@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useMemo } from 'react'
 import { supabase, LEAGUE_ID, fetchAll } from '../../lib/supabase'
-import { FPTS_STATIC } from '../../lib/fptsStatic'
+import { valuePicks, pickFpts, loadSeasonPoints } from '../../lib/draftValue'
 import Nav, { SYNC_EVENT } from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
@@ -101,6 +101,8 @@ export default function DraftsPage() {
   // enrichment
   const [playerList, setPlayerList] = useState([])
   const [fptsMap, setFptsMap] = useState({})
+  const [livePts, setLivePts] = useState(null) // this season's points so far, for its draft grades
+  useEffect(() => { loadSeasonPoints().then(setLivePts) }, [])
   const [enrichmentReady, setEnrichmentReady] = useState(false)
   const [unmatchedPicks, setUnmatchedPicks] = useState([])
 
@@ -204,7 +206,7 @@ export default function DraftsPage() {
 
   // Fuzzy-match draft picks to player IDs, attach fpts
   const enrichedPicks = useMemo(() => {
-    if (!enrichmentReady || !allPicks.length || !playerList.length) return []
+    if (!enrichmentReady || !livePts || !allPicks.length || !playerList.length) return []
 
     const exactMap = {}
     playerList.forEach(p => { exactMap[normName(p.name)] = p })
@@ -230,11 +232,11 @@ export default function DraftsPage() {
       // Skill positions: static XLS data is the primary source
       // K/D/ST: fall back to DB roster_entries
       const fpts = SKILL_POS.includes(p.position)
-        ? (FPTS_STATIC[`${normName(p.player_name)}_${p.season}`] ?? null)
+        ? pickFpts(p, livePts)
         : (pl ? (fptsMap[`${pl.id}_${p.season}`] ?? null) : null)
       return { ...p, playerId: pl?.id || null, fpts, matched: !!pl }
     })
-  }, [allPicks, playerList, fptsMap, enrichmentReady])
+  }, [allPicks, playerList, fptsMap, enrichmentReady, livePts])
 
   useEffect(() => {
     if (!enrichedPicks.length) return
@@ -245,52 +247,7 @@ export default function DraftsPage() {
   // Value: actualFpts - expectedFpts, where expected = fpts of whoever finished at draft rank
   // Pool capped at top 70 (WR/RB) and top 32 (QB/TE) to exclude fantasy-irrelevant players
   // valueScore = z-score of rawValue across all picks (bell curve)
-  const enrichedWithValue = useMemo(() => {
-    if (!enrichedPicks.length) return []
-    const CAP = { QB: 32, RB: 70, WR: 70, TE: 32 }
-    const seasons = [...new Set(enrichedPicks.map(p => p.season))]
-
-    const fptsByRankArr = {}   // `${yr}_${pos}` → [fpts sorted desc, capped]
-    const fptsRankById = {}    // `${yr}_${pos}` → { playerId → rank }
-    const draftRankMap = {}    // `${overall_pick}_${yr}` → draftPosRank
-
-    seasons.forEach(yr => {
-      SKILL_POS.forEach(pos => {
-        const sp = enrichedPicks.filter(p => p.season === yr && p.position === pos)
-        ;[...sp].sort((a, b) => a.overall_pick - b.overall_pick).forEach((p, i) => {
-          draftRankMap[`${p.overall_pick}_${yr}`] = i + 1
-        })
-        const pool = sp.filter(p => p.fpts != null).sort((a, b) => b.fpts - a.fpts).slice(0, CAP[pos])
-        fptsByRankArr[`${yr}_${pos}`] = pool.map(p => p.fpts)
-        const rankById = {}
-        pool.forEach((p, i) => { rankById[p.playerId ?? `_n_${normName(p.player_name)}`] = i + 1 })
-        fptsRankById[`${yr}_${pos}`] = rankById
-      })
-    })
-
-    const withRaw = enrichedPicks.map(p => {
-      if (!SKILL_POS.includes(p.position)) return { ...p, valueScore: null, rawValue: null, fptsRank: null, draftPosRank: null }
-      const pool = fptsByRankArr[`${p.season}_${p.position}`] || []
-      const draftPosRank = draftRankMap[`${p.overall_pick}_${p.season}`]
-      if (!draftPosRank || !pool.length) return { ...p, valueScore: null, rawValue: null, fptsRank: null, draftPosRank: draftPosRank ?? null }
-      const expectedFpts = pool[Math.min(draftPosRank, pool.length) - 1]
-      const pKey = p.playerId ?? `_n_${normName(p.player_name)}`
-      const fptsRank = fptsRankById[`${p.season}_${p.position}`]?.[pKey] ?? (p.fpts != null ? pool.length + 1 : null)
-      // Null fpts = player didn't produce (injured/cut/no PFR data).
-      // Treat as 0 actual pts vs expected — excluding these picks inflates every manager's avg.
-      if (p.fpts == null) return { ...p, rawValue: -expectedFpts, expectedFpts, fptsRank: pool.length + 1, draftPosRank }
-      return { ...p, rawValue: p.fpts - expectedFpts, expectedFpts, fptsRank, draftPosRank }
-    })
-
-    const allRaw = withRaw.filter(p => p.rawValue != null).map(p => p.rawValue)
-    if (!allRaw.length) return withRaw
-    const mean = allRaw.reduce((s, v) => s + v, 0) / allRaw.length
-    const stddev = Math.sqrt(allRaw.reduce((s, v) => s + (v - mean) ** 2, 0) / allRaw.length)
-
-    return withRaw.map(p =>
-      p.rawValue != null ? { ...p, valueScore: stddev > 0 ? (p.rawValue - mean) / stddev : 0 } : p
-    )
-  }, [enrichedPicks])
+  const enrichedWithValue = useMemo(() => valuePicks(enrichedPicks), [enrichedPicks])
 
   const teamByManagerYear = useMemo(() => {
     if (!teamSeasons.length) return {}

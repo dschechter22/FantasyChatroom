@@ -5,35 +5,75 @@ import Nav from '../../components/Nav'
 import { useLayout } from '../../hooks/useLayout'
 import { useSortableTable } from '../../hooks/useSortableTable'
 import { gradeMoves } from '../../lib/moveGrades'
+import { valuePicks, pickFpts, loadSeasonPoints, SKILL_POS } from '../../lib/draftValue'
+import { loadLineupWeekly } from '../../lib/lineupWeekly'
+import { buildReportCards, SUBJECTS, GPA } from '../../lib/reportCards'
 export const dynamic = 'force-dynamic'
-
-const SEASON_YEAR = 2026
 
 export default function ReportCardsPage() {
   const { d, effectiveMobile, bg, text, muted, border, cardBg, rowAlt, gold, green, red, accent } = useLayout()
   const [mounted, setMounted] = useState(false)
+  const [base, setBase] = useState(null)
+  const [lw, setLw] = useState(null)
+  const [year, setYear] = useState(null)
   const [raw, setRaw] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => { setMounted(true) }, [])
+  // every season's teams, games and draft picks, plus this season's points so far
   useEffect(() => {
     (async () => {
-      const { data: season } = await supabase.from('seasons').select('id').eq('year', SEASON_YEAR).single()
-      if (!season) { setError('No 2026 season on file.'); return }
-      const { data: teams } = await supabase.from('teams').select('id, team_name, manager:manager_id(name)').eq('season_id', season.id)
-      const ids = (teams || []).map(t => t.id)
-      const [{ data: moves, error: mErr }, { data: entries }] = await Promise.all([
-        fetchAll(() => supabase.from('roster_moves')
-          .select('id, week, move_type, detected_at, txn_key, source, bid, player_id, from_team_id, to_team_id, player:player_id(name, position)')
-          .eq('season_id', season.id)),
-        fetchAll(() => supabase.from('roster_entries').select('id, player_id, stats, player:player_id(name, position)').in('team_id', ids)),
+      const [{ data: teams, error: tErr }, { data: matchups }, { data: picks }, live] = await Promise.all([
+        fetchAll(() => supabase.from('teams')
+          .select('id, season_id, team_name, wins, losses, final_standing, playoff_result, made_playoffs, season:season_id(year), manager:manager_id(name)')
+          .eq('league_id', LEAGUE_ID)),
+        fetchAll(() => supabase.from('matchups')
+          .select('week, home_score, away_score, is_playoff, is_consolation, is_mol_bowl, home_team_id, away_team_id')
+          .eq('league_id', LEAGUE_ID)),
+        fetchAll(() => supabase.from('draft_picks').select('season, round, overall_pick, position, player_name, manager_name').eq('league_id', LEAGUE_ID)),
+        loadSeasonPoints(),
       ])
-      if (mErr) { setError('Could not load roster moves.'); return }
-      setRaw({ teams: teams || [], moves: moves || [], entries: entries || [] })
+      if (tErr || !teams?.length) { setError('Could not load the league.'); return }
+      const rows = (picks || []).map(p => ({ ...p, season: parseInt(p.season), round: parseInt(p.round), overall_pick: parseInt(p.overall_pick) }))
+      const valued = valuePicks(rows.map(p => ({ ...p, fpts: SKILL_POS.includes(p.position) ? pickFpts(p, live) : null })))
+      setBase({ teams, matchups: matchups || [], picks: valued })
+      setYear(y => y ?? Math.max(...teams.map(t => t.season?.year || 0)))
     })()
+    loadLineupWeekly().then(setLw)
   }, [])
 
-  const graded = useMemo(() => (raw ? gradeMoves(raw) : null), [raw])
+  // the chosen season's transaction log, for the Moves grade
+  useEffect(() => {
+    if (!base || !year) return
+    setRaw(null)
+    const teams = base.teams.filter(t => t.season?.year === year)
+    const seasonId = teams[0]?.season_id
+    if (!seasonId) { setRaw({ teams, moves: [], entries: [] }); return }
+    let live = true
+    ;(async () => {
+      const ids = teams.map(t => t.id)
+      const [{ data: moves }, { data: entries }] = await Promise.all([
+        fetchAll(() => supabase.from('roster_moves')
+          .select('id, week, move_type, detected_at, txn_key, source, bid, player_id, from_team_id, to_team_id, player:player_id(name, position)')
+          .eq('season_id', seasonId)),
+        fetchAll(() => supabase.from('roster_entries').select('id, player_id, stats, player:player_id(name, position)').in('team_id', ids)),
+      ])
+      if (live) setRaw({ teams, moves: moves || [], entries: entries || [] })
+    })()
+    return () => { live = false }
+  }, [base, year])
+
+  const graded = useMemo(() => (raw?.moves.length ? gradeMoves(raw) : null), [raw])
+  const report = useMemo(() => (base && year && raw
+    ? buildReportCards({ year, teams: base.teams, matchups: base.matchups, lw, picks: base.picks, moveCards: graded?.cards || null })
+    : null), [base, year, raw, lw, graded])
+  const years = useMemo(() => (base ? [...new Set(base.teams.map(t => t.season?.year).filter(Boolean))].sort((a, b) => b - a) : []), [base])
+
+  const summaryRows = useMemo(() => (report?.cards || []).map(c => ({
+    ...c,
+    ...Object.fromEntries(SUBJECTS.map(([k]) => [k, c.subjects[k] ? GPA_OF(c.subjects[k].letter) : -1])),
+  })), [report])
+  const summary = useSortableTable(summaryRows, { defaultKey: 'gpa' })
   const cardTable = useSortableTable(graded?.cards || [], { defaultKey: 'net' })
   const [pickSort, setPickSort] = useState('vpg')
   // per-game needs a few games to mean anything
@@ -49,35 +89,111 @@ export default function ReportCardsPage() {
   const Label = ({ children }) => (
     <p style={{ fontSize: '11px', letterSpacing: '0.25em', textTransform: 'uppercase', color: text, margin: '0 0 16px', borderLeft: `3px solid ${accent}`, paddingLeft: '10px' }}>{children}</p>
   )
-  const gradeColor = g => (g.startsWith('A') ? green : g.startsWith('B') ? gold : g.startsWith('C') ? muted : red)
+  const gradeColor = g => (!g ? muted : g.startsWith('A') ? green : g.startsWith('B') ? gold : g.startsWith('C') ? muted : red)
   const f1 = v => v.toFixed(1)
   const signed = v => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
+  const Letter = ({ g, size = 20 }) => (
+    <span style={{ fontFamily: "'Playfair Display', serif", fontSize: `${size}px`, fontWeight: 700, color: gradeColor(g), lineHeight: 1 }}>{g || '—'}</span>
+  )
+  const jump = id => document.getElementById(`card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 
   return (
     <div style={{ background: bg, minHeight: '100vh', color: text, fontFamily: "'Inter', sans-serif" }}>
       <Nav />
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: effectiveMobile ? '90px 16px 60px' : '120px 24px 80px' }}>
         <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: effectiveMobile ? '36px' : 'clamp(40px, 6vw, 72px)', fontWeight: 400, letterSpacing: '-0.02em', marginBottom: '8px' }}>
-          Waiver & Trade Report Cards
+          Report Cards
         </h1>
-        <p style={{ color: muted, fontSize: '13px', marginBottom: '40px', maxWidth: '760px', lineHeight: 1.7 }}>
-          Every {SEASON_YEAR} move graded against the alternative on your own roster, per game, so a QB&rsquo;s raw totals don&rsquo;t
-          bury a TE. When a pickup starts, he earns his points over the best bench player who could have filled that slot. When he
-          sits, he still earns what he&rsquo;d have added over your worst starter at a slot he could fill, so finding a player counts
-          even if you benched him. Pickups rank by that value per game. A trade compares that value for what each side got. A drop
-          only costs you if the player would have started for you, judged on PPG so one big week doesn&rsquo;t count:
-          his PPG after the drop against the PPG of the starter he&rsquo;d have replaced (your worst starter at his position, or FLEX
-          for RB/WR/TE), times his games. Dropping a backup you&rsquo;d never have started costs nothing.
-          Net = pickup value + trade margin − drop regret; grades are on the league curve.
+        <p style={{ color: muted, fontSize: '13px', marginBottom: '24px', maxWidth: '760px', lineHeight: 1.7 }}>
+          Every manager&rsquo;s season graded in five subjects. <b style={{ color: text }}>Outcome</b> is where the season ended,
+          1st an A+ down to 10th an F (a season still being played is graded on where each team stands now).{' '}
+          <b style={{ color: text }}>Power</b> is the power score on its all-time scale, built from PPG, median score and all-play.{' '}
+          <b style={{ color: text }}>Draft</b> is the Drafts page grade: what each pick scored against what his draft slot should have.{' '}
+          <b style={{ color: text }}>Lineups</b> is correct start %, points scored over the best possible lineup each regular-season week (2019 on).{' '}
+          <b style={{ color: text }}>Moves</b> is net value from pickups, trades and drops, for seasons with a transaction log.
+          Lineups and Moves are graded on that season&rsquo;s curve. The GPA averages whichever subjects a season has.
         </p>
 
-        {error && <p style={{ color: muted }}>{error}</p>}
-        {!graded && !error && <p style={{ color: muted }}>Loading…</p>}
+        {years.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '32px' }}>
+            {years.map(y => (
+              <button key={y} onClick={() => setYear(y)} style={{ padding: '5px 12px', fontSize: '12px', cursor: 'pointer', background: year === y ? text : 'none', color: year === y ? bg : muted, border: `1px solid ${year === y ? text : border}`, fontFamily: "'Inter', sans-serif" }}>{y}</button>
+            ))}
+          </div>
+        )}
 
-        {graded && (
+        {error && <p style={{ color: muted }}>{error}</p>}
+        {!report && !error && <p style={{ color: muted }}>Loading…</p>}
+
+        {report && (
           <>
+            {!report.final && <p style={{ fontSize: '12px', color: muted, margin: '-16px 0 24px' }}>{year} is still being played. Outcome grades are provisional and the rest are season to date.</p>}
+
+            <div style={{ marginBottom: '48px' }}>
+              <Label>{year} Grades</Label>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: `1px solid ${border}` }}>
+                  <thead>
+                    <tr style={{ background: cardBg }}>
+                      <th style={hStyle('center')} {...summary.thSort('gpa', 'GPA')} />
+                      <th style={hStyle()} {...summary.thSort('manager', 'Manager')} />
+                      {SUBJECTS.filter(([k]) => report.has[k]).map(([k, l]) => <th key={k} style={hStyle('center')} {...summary.thSort(k, l)} />)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.rows.map((c, i) => (
+                      <tr key={c.teamId} onClick={() => jump(c.teamId)} style={{ background: i % 2 ? rowAlt : 'transparent', cursor: 'pointer' }}>
+                        <td style={cStyle('center')}><Letter g={c.letter} /> <span style={{ fontSize: '11px', color: muted, marginLeft: '4px' }}>{c.gpa != null ? c.gpa.toFixed(2) : ''}</span></td>
+                        <td style={{ ...cStyle(), fontFamily: "'Playfair Display', serif", fontSize: '15px' }}>{c.manager} <span style={{ fontSize: '11px', color: muted, fontFamily: "'Inter', sans-serif" }}>{c.record}</span></td>
+                        {SUBJECTS.filter(([k]) => report.has[k]).map(([k]) => <td key={k} style={cStyle('center')}><Letter g={c.subjects[k]?.letter} size={17} /></td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr' : '1fr 1fr', gap: '20px', marginBottom: '56px' }}>
+              {report.cards.map(c => (
+                <div key={c.teamId} id={`card-${c.teamId}`} style={{ background: cardBg, border: `1px solid ${border}` }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', borderBottom: `1px solid ${border}` }}>
+                    <div style={{ textAlign: 'center', minWidth: '56px' }}>
+                      <Letter g={c.letter} size={40} />
+                      <div style={{ fontSize: '10px', color: muted, marginTop: '4px', letterSpacing: '0.1em' }}>GPA {c.gpa != null ? c.gpa.toFixed(2) : '—'}</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '22px' }}>{c.manager}</div>
+                      <div style={{ fontSize: '12px', color: muted }}>{c.teamName ? `${c.teamName} · ` : ''}{c.record}</div>
+                    </div>
+                  </div>
+                  {SUBJECTS.map(([k, l]) => {
+                    const s = c.subjects[k]
+                    if (!s && !report.has[k]) return null
+                    return (
+                      <div key={k} style={{ display: 'flex', gap: '14px', padding: '12px 18px', borderBottom: `1px solid ${border}` }}>
+                        <div style={{ minWidth: '34px', textAlign: 'center', paddingTop: '2px' }}><Letter g={s?.letter} size={22} /></div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '10px', letterSpacing: '0.18em', textTransform: 'uppercase', color: muted, marginBottom: '3px' }}>{l}{s?.provisional ? ' · so far' : ''}</div>
+                          <div style={{ fontSize: '13px', marginBottom: '3px' }}>{s ? s.headline : 'Nothing on file'}</div>
+                          {s?.lines.map((line, j) => <div key={j} style={{ fontSize: '11px', color: muted, lineHeight: 1.6 }}>{line}</div>)}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+
+            {graded && (
+            <>
             <div style={{ marginBottom: '56px' }}>
-              <Label>Manager Report Cards</Label>
+              <Label>Waivers &amp; Trades</Label>
+              <p style={{ color: muted, fontSize: '12px', margin: '-4px 0 16px', maxWidth: '760px', lineHeight: 1.7 }}>
+                Each move is graded against the alternative on your own roster, per game. A started pickup earns his points over the best
+                bench player who could have filled that slot; a benched one still earns what he&rsquo;d have added over your worst starter
+                at a slot he could fill. A trade compares that value for what each side got. A drop costs you only if the player&rsquo;s PPG
+                after the drop beat the starter he&rsquo;d have replaced. Net = pickup value + trade margin − drop regret.
+              </p>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: `1px solid ${border}` }}>
                   <thead>
@@ -158,7 +274,7 @@ export default function ReportCardsPage() {
                       <span style={{ fontWeight: 600, color: red }}>{f1(x.regret)}</span>
                     </div>
                   ))}
-                  {!graded.drops.some(x => x.regret > 0) && <div style={{ background: cardBg, padding: '14px', color: muted, fontSize: '13px' }}>No dropped player has out-averaged the starter he&rsquo;d have replaced yet.</div>}
+                  {!graded.drops.some(x => x.regret > 0) && <div style={{ background: cardBg, padding: '14px', color: muted, fontSize: '13px' }}>No dropped player has out-averaged the starter he&rsquo;d have replaced.</div>}
                 </div>
               </div>
             </div>
@@ -193,9 +309,13 @@ export default function ReportCardsPage() {
                 })}
               </div>
             </div>
+            </>
+            )}
           </>
         )}
       </div>
     </div>
   )
 }
+
+const GPA_OF = l => GPA[l] ?? -1
