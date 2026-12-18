@@ -555,29 +555,45 @@ export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, borde
     ['score', 'Power score', v => v.toFixed(1), false, null],
     ['floor', 'Floor (3 worst weeks)', v => signed(v), false, null],
   ]
-  const champs = items.filter(i => i.done && i.champ)
+  // the season shown against the bars: this season by default, or any past one
+  const years = [...new Set(items.map(i => i.year))].sort((a, b) => b - a)
+  const [year, setYear] = useState(currentYear)
+  const isLive = year === currentYear && live
+  // a past season is judged against the other champions only, so its own
+  // champion doesn't help set the bar it is measured by
+  const allChamps = items.filter(i => i.done && i.champ)
+  const champs = allChamps.filter(i => i.year !== year)
   const W = 760, L = effectiveMobile ? 96 : 150, R = 16, rh = 78
   const H = 10 + metrics.length * rh
   // bar per metric: the value ceil(DNA_SHARE * champs) champions reached, in the "better" direction
-  const bars = Object.fromEntries(metrics.map(([k, , , reverse]) => {
-    const v = champs.map(c => c[k]).filter(x => x != null).sort((a, b) => (reverse ? a - b : b - a))
+  const barsFrom = list => Object.fromEntries(metrics.map(([k, , , reverse]) => {
+    const v = list.map(c => c[k]).filter(x => x != null).sort((a, b) => (reverse ? a - b : b - a))
     const need = Math.ceil(v.length * DNA_SHARE)
     return [k, v.length ? { at: v[need - 1], need, of: v.length } : null]
   }))
   const reverseOf = Object.fromEntries(metrics.map(([k, , , r]) => [k, r]))
-  const inside = (i, k) => { const b = bars[k]; return i[k] == null || !b ? null : reverseOf[k] ? i[k] <= b.at : i[k] >= b.at }
+  const passes = (b, i, k) => (i[k] == null || !b[k] ? null : reverseOf[k] ? i[k] <= b[k].at : i[k] >= b[k].at)
+  const bars = barsFrom(champs)
+  const inside = (i, k) => passes(bars, i, k)
+  // track record uses every champion's bars, whichever season is shown
   const hist = (() => {
-    const fin = items.filter(i => i.done && metrics.every(([k]) => inside(i, k) != null))
-    const all = fin.filter(i => metrics.every(([k]) => inside(i, k)))
+    const allBars = barsFrom(allChamps)
+    const fin = items.filter(i => i.done && metrics.every(([k]) => passes(allBars, i, k) != null))
+    const all = fin.filter(i => metrics.every(([k]) => passes(allBars, i, k)))
     return { all: all.length, allWon: all.filter(i => i.champ).length, rest: fin.length - all.length, restWon: fin.filter(i => i.champ).length - all.filter(i => i.champ).length }
   })()
-  const fits = items.filter(i => !i.done).map(i => ({ ...i, ok: metrics.filter(([k]) => inside(i, k)).length }))
+  const fits = items.filter(i => i.year === year).map(i => ({ ...i, ok: metrics.filter(([k]) => inside(i, k)).length }))
     .sort((a, b) => b.ok - a.ok || b.score - a.score)
   const [pick, setPick] = useState(null)
   const sel = fits.find(i => i.slug === pick) || fits[0] || null
+  const resultOf = i => (i.champ ? '🏆 Champion' : i.t.playoff_result || (i.t.final_standing ? `finished ${ordinal(i.t.final_standing)}` : ''))
   const good = d ? '#4fbf7a' : '#1f8a4c', bad = d ? '#ef6b5e' : '#c0392b'
   return (
     <div ref={box} style={{ position: 'relative' }}>
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '12px' }}>
+        <span style={{ fontSize: '11px', color: muted }}>Season</span>
+        <Toggle options={years.map(y => [y, String(y)])} value={year} onChange={y => { setYear(y); setPick(null) }} text={text} muted={muted} border={border} d={d} />
+      </div>
       <div style={{ overflowX: 'auto' }}>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', minWidth: effectiveMobile ? 660 : 0, display: 'block' }} onMouseLeave={hide}>
         {metrics.map(([k, label, fmt, reverse, fixed], mi) => {
@@ -600,7 +616,7 @@ export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, borde
               <line x1={L} x2={W - R} y1={y} y2={y} stroke={text} strokeOpacity={0.12} />
               <text x={L} y={y + 34} fontSize={8.5} fill={muted}>{reverse ? 'worse' : 'lower'}</text>
               <text x={W - R} y={y + 34} textAnchor="end" fontSize={8.5} fill={muted}>{reverse ? 'better' : 'higher'}</text>
-              {items.filter(i => i[k] != null && i.done && !i.champ).map((i, idx, arr) => {
+              {items.filter(i => i[k] != null && i.done && !i.champ && i.year !== year).map((i, idx, arr) => {
                 // discrete measures (seed, slot) stack dots above/below the line so champions don't hide them
                 const same = fixed ? arr.slice(0, idx).filter(o => o[k] === i[k]).length : (i.year * 7 + i.rank) % 9
                 const off = fixed ? (same % 2 ? 1 : -1) * (8 + Math.floor(same / 2) * 4) : (same - 4) * 1.1
@@ -613,9 +629,9 @@ export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, borde
                 <circle key={i.id} cx={X(i[k])} cy={y} r={6} fill={d ? '#d28e05' : '#f2a600'} stroke={d ? 'var(--fc-card)' : 'var(--fc-card)'} strokeWidth={1.5} style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: i.id })}
                   onMouseMove={e => show(e, [`🏆 ${i.name} ${i.year}`, `${label}: ${fmt(i[k])}`])} />
               ))}
-              {items.filter(i => !i.done && i[k] != null && i.id !== sel?.id).map(i => (
+              {fits.filter(i => i[k] != null && i.id !== sel?.id).map(i => (
                 <circle key={i.id} cx={X(i[k])} cy={y} r={4} fill="none" stroke={colorOf(i.slug)} strokeWidth={2} strokeOpacity={0.45} style={{ cursor: 'pointer' }}
-                  onClick={() => setPick(i.slug)} onMouseMove={e => show(e, [`${i.name} ${i.year} (now)`, `${label}: ${fmt(i[k])}`, 'Click to focus this team'])} />
+                  onClick={() => setPick(i.slug)} onMouseMove={e => show(e, [`${i.name} ${i.year}${isLive ? ' (now)' : ''}`, `${label}: ${fmt(i[k])}`, ...(isLive ? [] : [resultOf(i)]), 'Click to focus this team'])} />
               ))}
               {sel && sel[k] != null && (
                 <g style={{ cursor: 'pointer' }} onClick={() => drill.open({ type: 'team', id: sel.id })}>
@@ -631,12 +647,12 @@ export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, borde
       <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '11px', color: muted, margin: '6px 0 14px' }}>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: d ? '#d28e05' : '#f2a600', marginRight: 5, verticalAlign: -1 }} />champion</span>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: muted, opacity: 0.35, marginRight: 5, verticalAlign: -1 }} />every other finished team-season</span>
-        {live && <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', border: `2px solid ${text}`, marginRight: 5, verticalAlign: -2 }} />{currentYear} teams (bold = the one picked below)</span>}
+        <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', border: `2px solid ${text}`, marginRight: 5, verticalAlign: -2 }} />{year} teams (bold = the one picked below)</span>
         <span>Shaded = at or past the bar most champions reached</span>
       </div>
-      {live && fits.length > 0 && (
+      {fits.length > 0 && (
         <>
-          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>{currentYear} teams against the champion bar · pick one to show it above</p>
+          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>{year} teams against the champion bar · pick one to show it above</p>
           <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: '6px' }}>
             {fits.map(i => {
               const on = i.id === sel?.id
@@ -646,6 +662,7 @@ export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, borde
                   border: `${on ? 2 : 1}px solid ${on ? colorOf(i.slug) : border}`, padding: on ? '5px 7px' : '6px 8px', fontSize: '11px', color: text,
                 }}>
                   <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorOf(i.slug), marginRight: 5 }} />{i.name}
+                  {!isLive && <div style={{ fontSize: '10px', color: i.champ ? (d ? '#d28e05' : '#b07800') : muted, marginTop: '2px', fontWeight: i.champ ? 600 : 400 }}>{resultOf(i) || '—'}</div>}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '3px' }}>
                     <span style={{ fontSize: '15px' }}>{i.ok} of {metrics.filter(([k]) => i[k] != null).length}</span>
                     <span style={{ display: 'flex', gap: 3 }}>
@@ -659,9 +676,9 @@ export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, borde
         </>
       )}
       <p style={{ fontSize: '11px', color: muted, marginTop: '12px', lineHeight: 1.5 }}>
-        {champs.length} champions so far. Each row's bar is the line {bars.score?.need ?? Math.ceil(champs.length * DNA_SHARE)} of {champs.length} champions reached; the rest were exceptions (a 6-seed title, a sub-.500 all-play winner). Anything past the bar counts.
+        {allChamps.length} champions so far.{year !== currentYear || !live ? ` Viewing ${year}: its bars come from the other ${champs.length} champions, so ${year}'s own winner doesn't set the bar it's judged by.` : ''} Each row's bar is the line {bars.score?.need ?? Math.ceil(champs.length * DNA_SHARE)} of {champs.length} champions reached; the rest were exceptions (a 6-seed title, a sub-.500 all-play winner). Anything past the bar counts.
         Seed is the playoff seed for finished seasons and the current standings spot for {currentYear}. Floor is the average of a team's three worst regular-season weeks against that week's league average: champions rarely had disaster weeks, and it is the one measure here that still separates teams once power score is known.
-        Squares on each card follow the rows top to bottom (green = meets the bar). In finished seasons, {hist.allWon} of the {hist.all} teams that met all five bars won the title, against {hist.restWon} of the {hist.rest} that didn't (the outliers above). With {champs.length} champions this is a guide, not a rule.
+        Squares on each card follow the rows top to bottom (green = meets the bar). In finished seasons (bars from all {allChamps.length} champions), {hist.allWon} of the {hist.all} teams that met all five bars won the title, against {hist.restWon} of the {hist.rest} that didn't. With {allChamps.length} champions this is a guide, not a rule.
       </p>
       <Tip tip={tip} box={box} d={d} border={border} text={text} />
     </div>

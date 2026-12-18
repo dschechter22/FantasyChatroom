@@ -816,7 +816,7 @@ export default function GraphsPage() {
             : <p style={{ fontSize: '12px', color: muted }}>Loading playoff games…</p>}
         </ChartCard>
 
-        <ChartCard t={cardTheme} title="Championship DNA" subtitle="Five measures and the bar most of our champions cleared on each, with this season's teams overlaid. Hover any dot.">
+        <ChartCard t={cardTheme} title="Championship DNA" subtitle="Five measures and the bar most of our champions cleared on each, with any season's teams overlaid. Hover any dot.">
           <ChampionDNA rows={allTimePower} teams={teams} weeks={weekly} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
         </ChartCard>
 
