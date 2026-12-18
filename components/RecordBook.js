@@ -5,10 +5,10 @@ import { useDrill } from './DrillDown'
 import { recordBook } from '../lib/records'
 
 const FACTORS = [
-  ['scoring', 'Scoring', 'Points by both teams vs. that season’s average game'],
-  ['close', 'Closeness', 'Final margin; the closest games score highest'],
-  ['big', 'Big games', 'Starters with a top-10% day at their position that season (top 2% counts double). 2019 on.'],
-  ['stakes', 'Stakes', 'Playoff round, or for the regular season: would flipping the result have changed the playoff field, a bye or the #1 seed?'],
+  ['scoring', 'Scoring', '20% · Points by both teams vs. that season’s average game'],
+  ['close', 'Closeness', '30% · Final margin; drops fast, so a 1-point game scores ~90 and a 10-point game ~35'],
+  ['big', 'Big games', '20% · Starters with a top-10% day at their position that season (top 2% counts double). 2019 on.'],
+  ['stakes', 'Stakes', '30% · Playoff round, or for the regular season: flip the result and replay the standings. Higher seeds are worth more, deciding both teams’ seasons beats deciding one, getting in beats knocking out, and early weeks count less'],
 ]
 
 const sel = (text, border) => ({
@@ -83,7 +83,7 @@ export function GreatestGames({ games, managers, d, text, muted, border, bg, car
         </div>
       </div>
       <p style={{ fontSize: 11, color: muted, marginBottom: 14, lineHeight: 1.6 }}>
-        Overall is the average of four 0–100 scores. {FACTORS.map(([, l, desc]) => <span key={l}><b style={{ color: text, fontWeight: 600 }}>{l}</b>: {desc}. </span>)}
+        Overall is a weighted average of four 0–100 scores. {FACTORS.map(([, l, desc]) => <span key={l}><b style={{ color: text, fontWeight: 600 }}>{l}</b>: {desc}. </span>)}
         Click a game for both lineups.
       </p>
       <div>
