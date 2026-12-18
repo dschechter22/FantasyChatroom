@@ -1,4 +1,5 @@
 'use client'
+import { orderBySeed } from '../lib/tiebreak'
 import { useMemo, useRef, useState } from 'react'
 import { useDrill } from './DrillDown'
 
@@ -66,15 +67,29 @@ const gamesByTeam = weeks => {
   return g
 }
 
-// Current-season standings by record, then points for
+// Current-season standings with ESPN's seeding tiebreak (wins, head-to-head
+// when every tied team met equally often, then points for: lib/tiebreak)
 function currentStandings(weeks, year) {
   const wk = weeks.filter(w => w.year === year)
   const t = {}
   wk.forEach(w => {
     const r = (t[w.tid] ||= { tid: w.tid, slug: w.slug, mgr: w.mgr, w: 0, l: 0, pf: 0, n: 0 })
-    r.n++; r.pf += w.s; if (w.win) r.w++; else r.l++
+    r.n++; r.pf += w.s; if (w.win) r.w++; else if (w.s < w.o) r.l++
   })
-  return Object.values(t).sort((a, b) => b.w - a.w || b.pf - a.pf).map((r, i) => ({ ...r, rank: i + 1 }))
+  const list = Object.values(t)
+  const n = list.length
+  const ix = Object.fromEntries(list.map((r, i) => [r.tid, i]))
+  const wins = list.map(r => r.w + (r.n - r.w - r.l) / 2)
+  const h2h = new Int16Array(n * n)
+  // opponent: the other row that week with the mirrored score
+  const byWeek = {}
+  wk.forEach(w => (byWeek[w.week] ||= []).push(w))
+  Object.values(byWeek).forEach(rows => rows.forEach(a => {
+    if (!a.win) return
+    const b = rows.find(x => x !== a && x.s === a.o && x.o === a.s)
+    if (b) h2h[ix[a.tid] * n + ix[b.tid]]++
+  }))
+  return orderBySeed(n, wins, list.map(r => r.pf), h2h).map((i, k) => ({ ...list[i], rank: k + 1 }))
 }
 
 const greenRamp = (v, d) => {
@@ -504,7 +519,11 @@ export function StandingsSignal({ weeks, teams, d, text, muted, border, effectiv
 }
 
 // ---- 10. Championship DNA
-export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, muted, border, effectiveMobile }) {
+// Each row's bar is the value most champions reached: the line ceil(75%) of
+// them cleared (7 of 9). Better than the bar counts as a pass, however far
+// past it; the one-off outliers (a 6-seed champion) fall short on purpose.
+const DNA_SHARE = 0.75
+export function ChampionDNA({ rows, teams, weeks, colorOf, d, text, muted, border, effectiveMobile }) {
   const drill = useDrill()
   const { tip, box, show, hide } = useTip()
   const done = useMemo(() => completedYears(teams), [teams])
@@ -512,17 +531,21 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
   const currentYear = Math.max(...teams.map(t => t.season?.year || 0))
   const live = !done.has(currentYear)
   const liveRank = useMemo(() => Object.fromEntries((live ? currentStandings(weeks, currentYear) : []).map(r => [r.tid, r.rank])), [weeks, live, currentYear])
-  const slotOf = useMemo(() => {
-    const m = {}
-    draftPicks.forEach(p => { if (p.round === 1) m[`${p.season}|${p.manager_name}`] = p.pick_in_round })
-    return (year, name) => m[`${year}|${name}`] ?? m[`${year}|${String(name).split('/')[0]}`] ?? null
-  }, [draftPicks])
+  // floor: average of a team's three worst regular-season weeks, % vs that week's league average
+  const floorOf = useMemo(() => {
+    const by = {}
+    weeks.forEach(w => (by[w.tid] ||= []).push(w.vs))
+    return Object.fromEntries(Object.entries(by).map(([id, v]) => {
+      const lo = [...v].sort((a, b) => a - b).slice(0, 3)
+      return [id, lo.length === 3 ? (lo[0] + lo[1] + lo[2]) / 3 : null]
+    }))
+  }, [weeks])
   const items = rows.map(r => {
     const t = teamById[r.id] || {}
     return {
       ...r, t, done: done.has(r.year),
       seed: done.has(r.year) ? t.playoff_seed ?? t.final_standing : liveRank[r.id],
-      slot: slotOf(r.year, r.name),
+      floor: floorOf[r.id] ?? null,
     }
   })
   const metrics = [
@@ -530,23 +553,29 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
     ['ap', 'All-play %', v => `${v.toFixed(1)}%`, false, null],
     ['ppgVs', 'PPG vs. league', v => signed(v), false, null],
     ['score', 'Power score', v => v.toFixed(1), false, null],
-    ['slot', 'First-round draft slot', v => `1.${String(v).padStart(2, '0')}`, true, [1, 10]],
+    ['floor', 'Floor (3 worst weeks)', v => signed(v), false, null],
   ]
   const champs = items.filter(i => i.done && i.champ)
   const W = 760, L = effectiveMobile ? 96 : 150, R = 16, rh = 78
   const H = 10 + metrics.length * rh
-  const fits = items.filter(i => !i.done).map(i => {
-    const ok = metrics.filter(([k]) => {
-      const vals = champs.map(c => c[k]).filter(v => v != null)
-      return i[k] != null && vals.length && i[k] >= Math.min(...vals) && i[k] <= Math.max(...vals)
-    }).length
-    return { ...i, ok }
-  }).sort((a, b) => b.ok - a.ok || b.score - a.score)
+  // bar per metric: the value ceil(DNA_SHARE * champs) champions reached, in the "better" direction
+  const bars = Object.fromEntries(metrics.map(([k, , , reverse]) => {
+    const v = champs.map(c => c[k]).filter(x => x != null).sort((a, b) => (reverse ? a - b : b - a))
+    const need = Math.ceil(v.length * DNA_SHARE)
+    return [k, v.length ? { at: v[need - 1], need, of: v.length } : null]
+  }))
+  const reverseOf = Object.fromEntries(metrics.map(([k, , , r]) => [k, r]))
+  const inside = (i, k) => { const b = bars[k]; return i[k] == null || !b ? null : reverseOf[k] ? i[k] <= b.at : i[k] >= b.at }
+  const hist = (() => {
+    const fin = items.filter(i => i.done && metrics.every(([k]) => inside(i, k) != null))
+    const all = fin.filter(i => metrics.every(([k]) => inside(i, k)))
+    return { all: all.length, allWon: all.filter(i => i.champ).length, rest: fin.length - all.length, restWon: fin.filter(i => i.champ).length - all.filter(i => i.champ).length }
+  })()
+  const fits = items.filter(i => !i.done).map(i => ({ ...i, ok: metrics.filter(([k]) => inside(i, k)).length }))
+    .sort((a, b) => b.ok - a.ok || b.score - a.score)
   const [pick, setPick] = useState(null)
   const sel = fits.find(i => i.slug === pick) || fits[0] || null
   const good = d ? '#4fbf7a' : '#1f8a4c', bad = d ? '#ef6b5e' : '#c0392b'
-  const band = k => { const v = champs.map(c => c[k]).filter(x => x != null); return v.length ? [Math.min(...v), Math.max(...v)] : null }
-  const inside = (i, k) => { const b = band(k); return i[k] == null || !b ? null : i[k] >= b[0] && i[k] <= b[1] }
   return (
     <div ref={box} style={{ position: 'relative' }}>
       <div style={{ overflowX: 'auto' }}>
@@ -556,18 +585,18 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
           const [mn, mx] = fixed || [Math.min(...all), Math.max(...all)]
           const X = v => reverse ? L + (mx - v) / (mx - mn || 1) * (W - L - R) : L + (v - mn) / (mx - mn || 1) * (W - L - R)
           const y = 14 + mi * rh + rh / 2
-          const cv = champs.map(c => c[k]).filter(v => v != null)
-          const lo = Math.min(...cv), hi = Math.max(...cv)
+          const b = bars[k]
+          const better = reverse ? mn : mx
           return (
             <g key={k}>
               <text x={L - 12} y={y - 4} textAnchor="end" fontSize={effectiveMobile ? 10 : 12} fill={text}>{label}</text>
-              <text x={L - 12} y={y + 10} textAnchor="end" fontSize={effectiveMobile ? 8 : 9} fill={muted}>champs: {fmt(lo)} to {fmt(hi)}</text>
+              <text x={L - 12} y={y + 10} textAnchor="end" fontSize={effectiveMobile ? 8 : 9} fill={muted}>{b ? `${b.need} of ${b.of} champs: ${fmt(b.at)}${reverse ? ' or better' : '+'}` : ''}</text>
               {sel && (
                 <text x={L - 12} y={y + 24} textAnchor="end" fontSize={effectiveMobile ? 8.5 : 10} fontWeight={600} fill={inside(sel, k) == null ? muted : inside(sel, k) ? good : bad}>
-                  {sel[k] == null ? `${sel.name}: no data` : `${sel.name}: ${fmt(sel[k])} ${inside(sel, k) ? '✓ inside' : '✗ outside'}`}
+                  {sel[k] == null ? `${sel.name}: no data` : `${sel.name}: ${fmt(sel[k])} ${inside(sel, k) ? '✓ meets it' : '✗ short'}`}
                 </text>
               )}
-              {cv.length > 0 && <rect x={Math.min(X(lo), X(hi)) - 4} y={y - 18} width={Math.abs(X(hi) - X(lo)) + 8} height={36} rx={4} fill={d ? 'rgba(210,142,5,0.16)' : 'rgba(242,166,0,0.16)'} />}
+              {b && <rect x={Math.min(X(b.at), X(better)) - 4} y={y - 18} width={Math.abs(X(better) - X(b.at)) + 8} height={36} rx={4} fill={d ? 'rgba(210,142,5,0.16)' : 'rgba(242,166,0,0.16)'} />}
               <line x1={L} x2={W - R} y1={y} y2={y} stroke={text} strokeOpacity={0.12} />
               <text x={L} y={y + 34} fontSize={8.5} fill={muted}>{reverse ? 'worse' : 'lower'}</text>
               <text x={W - R} y={y + 34} textAnchor="end" fontSize={8.5} fill={muted}>{reverse ? 'better' : 'higher'}</text>
@@ -603,11 +632,11 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
         <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: d ? '#d28e05' : '#f2a600', marginRight: 5, verticalAlign: -1 }} />champion</span>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: muted, opacity: 0.35, marginRight: 5, verticalAlign: -1 }} />every other finished team-season</span>
         {live && <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', border: `2px solid ${text}`, marginRight: 5, verticalAlign: -2 }} />{currentYear} teams (bold = the one picked below)</span>}
-        <span>Shaded band = range every champion has fallen in</span>
+        <span>Shaded = at or past the bar most champions reached</span>
       </div>
       {live && fits.length > 0 && (
         <>
-          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>{currentYear} teams inside the champion range · pick one to show it above</p>
+          <p style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: muted, marginBottom: '8px' }}>{currentYear} teams against the champion bar · pick one to show it above</p>
           <div style={{ display: 'grid', gridTemplateColumns: effectiveMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: '6px' }}>
             {fits.map(i => {
               const on = i.id === sel?.id
@@ -630,8 +659,9 @@ export function ChampionDNA({ rows, teams, weeks, draftPicks, colorOf, d, text, 
         </>
       )}
       <p style={{ fontSize: '11px', color: muted, marginTop: '12px', lineHeight: 1.5 }}>
-        {champs.length} champions so far. Seed is the playoff seed for finished seasons and the current standings spot for {currentYear}. Squares on each card follow the rows top to bottom (green = inside the band). A band built from {champs.length} teams is a rough guide: a team outside it is not ruled out, it would just be a first.
-        {live && !items.some(i => !i.done && i.slot != null) ? ` The ${currentYear} draft isn't in the database yet, so the draft-slot row has no ${currentYear} teams and they're scored out of 4.` : ''}
+        {champs.length} champions so far. Each row's bar is the line {bars.score?.need ?? Math.ceil(champs.length * DNA_SHARE)} of {champs.length} champions reached; the rest were exceptions (a 6-seed title, a sub-.500 all-play winner). Anything past the bar counts.
+        Seed is the playoff seed for finished seasons and the current standings spot for {currentYear}. Floor is the average of a team's three worst regular-season weeks against that week's league average: champions rarely had disaster weeks, and it is the one measure here that still separates teams once power score is known.
+        Squares on each card follow the rows top to bottom (green = meets the bar). In finished seasons, {hist.allWon} of the {hist.all} teams that met all five bars won the title, against {hist.restWon} of the {hist.rest} that didn't (the outliers above). With {champs.length} champions this is a guide, not a rule.
       </p>
       <Tip tip={tip} box={box} d={d} border={border} text={text} />
     </div>

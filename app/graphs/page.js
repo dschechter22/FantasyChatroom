@@ -816,8 +816,8 @@ export default function GraphsPage() {
             : <p style={{ fontSize: '12px', color: muted }}>Loading playoff games…</p>}
         </ChartCard>
 
-        <ChartCard t={cardTheme} title="Championship DNA" subtitle="Every champion against the rest of the field on five measures, with this season's teams overlaid. Hover any dot.">
-          <ChampionDNA rows={allTimePower} teams={teams} weeks={weekly} draftPicks={draftPicks} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
+        <ChartCard t={cardTheme} title="Championship DNA" subtitle="Five measures and the bar most of our champions cleared on each, with this season's teams overlaid. Hover any dot.">
+          <ChampionDNA rows={allTimePower} teams={teams} weeks={weekly} colorOf={managerColor} d={d} text={text} muted={muted} border={border} effectiveMobile={effectiveMobile} />
         </ChartCard>
 
         <ChartCard t={cardTheme} title="Playoff Heroes & the Bench That Cost Them" subtitle="The biggest single-player games in the winners bracket since 2019, and playoff losses one lineup swap would have won.">
